@@ -134,10 +134,6 @@
           "name": "Description",
           "description": "Optional notes for the workout."
         },
-        "routine_id": {
-          "name": "Routine ID",
-          "description": "Optional ID of the routine this workout follows (see Get routines)."
-        },
         "is_private": {
           "name": "Private",
           "description": "Hide the workout from your Hevy followers."

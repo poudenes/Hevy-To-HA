@@ -6,7 +6,7 @@ from typing import Final
 
 DOMAIN: Final = "hevy_to_ha"
 NAME: Final = "Hevy"
-VERSION: Final = "2.1.2"
+VERSION: Final = "2.1.3"
 
 API_BASE_URL: Final = "https://api.hevyapp.com/v1"
 API_TIMEOUT: Final = 30

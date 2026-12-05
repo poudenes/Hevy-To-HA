@@ -124,4 +124,4 @@ def test_export_only_completed_sets_in_kg_and_meters():
     assert bench_set == {"type": "normal", "weight_kg": round(135 / P.KG_TO_LBS, 2), "reps": 8,
                          "distance_meters": None, "duration_seconds": None, "rpe": 8.5}
     assert body["exercises"][1]["sets"][0]["distance_meters"] == 1609
-    assert body["routine_id"] == "R_TEST" and body["start_time"] == NOW.isoformat()
+    assert "routine_id" not in body and body["start_time"] == NOW.isoformat()  # Hevy rejects routine_id

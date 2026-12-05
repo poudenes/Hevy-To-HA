@@ -430,6 +430,5 @@ def to_api_workout(session: dict[str, Any], units: Units, end: datetime) -> dict
         "is_private": False,
         "exercises": exercises,
     }
-    if session.get("routine_id"):
-        workout["routine_id"] = session["routine_id"]
+    # Note: Hevy's POST /v1/workouts rejects routine_id ("Unrecognized key"), so it is not sent.
     return workout

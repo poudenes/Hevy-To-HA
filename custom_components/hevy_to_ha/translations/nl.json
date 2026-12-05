@@ -134,10 +134,6 @@
           "name": "Beschrijving",
           "description": "Optionele notities bij de workout."
         },
-        "routine_id": {
-          "name": "Routine-ID",
-          "description": "Optionele ID van de routine die deze workout volgt (zie Routines ophalen)."
-        },
         "is_private": {
           "name": "Privé",
           "description": "Verberg de workout voor je volgers op Hevy."

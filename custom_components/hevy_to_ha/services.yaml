@@ -62,9 +62,6 @@ log_workout:
       selector:
         text:
           multiline: true
-    routine_id:
-      selector:
-        text:
     is_private:
       default: false
       selector:

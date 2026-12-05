@@ -350,10 +350,10 @@ async def test_log_workout_accepts_routine_output(hass: HomeAssistant, mock_api,
     mock_api["get_routines"].return_value = ROUTINES_FULL
     create_workout.return_value = {}
     routine = (await _call(hass, "get_routines"))["routines"][0]
-    await _call(hass, "log_workout", {"title": routine["title"], "routine_id": routine["id"], "exercises": routine["exercises"]},
+    await _call(hass, "log_workout", {"title": routine["title"], "exercises": routine["exercises"]},
                 response=False)
     payload = create_workout.await_args.args[0]
-    assert payload["routine_id"] == "R_A"
+    assert "routine_id" not in payload
     assert [e["exercise_template_id"] for e in payload["exercises"]] == ["T_BENCH", "T_RUN"]
     assert payload["exercises"][0]["sets"][1]["weight_kg"] == 100.0
 

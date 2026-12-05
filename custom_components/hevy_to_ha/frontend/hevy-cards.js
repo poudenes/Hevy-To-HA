@@ -9,7 +9,7 @@
  *   custom:hevy-live-workout-card
  * Bundled with the Hevy to HA integration: https://github.com/poudenes/Hevy-To-HA
  */
-const VERSION = "2.1.2";
+const VERSION = "2.1.3";
 
 /* ------------------------------------------------------------------ helpers */
 

@@ -1,3 +1,5 @@
+<img src="custom_components/hevy_to_ha/brand/icon.png" width="96" align="right" alt="Hevy to HA icon">
+
 # Hevy to HA
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
@@ -94,7 +96,7 @@ data:
 response_variable: history
 ```
 
-`log_workout` takes a `title` and a list of `exercises`. Each exercise needs a `name` from the catalog (matched case-insensitively) or an `exercise_template_id`, and at least one set. A set has an optional `type` (`warmup`, `normal`, `failure`, `dropset`) and at least one of `weight`, `reps`, `duration_seconds`, `distance`; `rpe` (6–10) is optional. The time defaults to now; give `start_time`/`end_time` and/or `duration_minutes` to set it. `description`, `routine_id` and `is_private` are optional.
+`log_workout` takes a `title` and a list of `exercises`. Each exercise needs a `name` from the catalog (matched case-insensitively) or an `exercise_template_id`, and at least one set. A set has an optional `type` (`warmup`, `normal`, `failure`, `dropset`) and at least one of `weight`, `reps`, `duration_seconds`, `distance`; `rpe` (6–10) is optional. The time defaults to now; give `start_time`/`end_time` and/or `duration_minutes` to set it. `description` and `is_private` are optional.
 
 ```yaml
 action: hevy_to_ha.log_workout
@@ -311,7 +313,7 @@ weight_step: 0          # 0 = 2.5 kg / 5 lbs
 
 ## Credits
 
-Built on the ideas and sensor layout of [ha-hevy-tracker](https://github.com/DisplacedForest/ha-hevy-tracker) by DisplacedForest (MIT). Not affiliated with Hevy.
+Built on the ideas and sensor layout of [ha-hevy-tracker](https://github.com/DisplacedForest/ha-hevy-tracker) by DisplacedForest (MIT). Not affiliated with Hevy; the Hevy name and logo belong to Hevy and are only used to show what this integration connects to. Home Assistant 2026.3 or newer shows the icon from the integration's `brand` folder.
 
 ## License
 

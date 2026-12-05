@@ -114,7 +114,7 @@ async def test_finish_sends_to_hevy(hass: HomeAssistant, entry) -> None:
         res = await call(hass, "finish_workout", response=True)
         await hass.async_block_till_done()
     body = create.await_args.args[0]
-    assert body["routine_id"] == "R_TEST" and len(body["exercises"]) == 1  # squat had no completed sets
+    assert "routine_id" not in body and len(body["exercises"]) == 1  # squat had no completed sets
     assert res["workout_id"] == "new-1"
     assert hass.states.get("sensor.hevy_last_workout_summary").state == "HA Test"
 

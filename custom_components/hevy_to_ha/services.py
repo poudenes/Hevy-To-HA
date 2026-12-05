@@ -125,7 +125,6 @@ LOG_WORKOUT_SCHEMA = vol.All(
             vol.Optional("end_time"): cv.datetime,
             vol.Optional("duration_minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=1440)),
             vol.Optional("description"): cv.string,
-            vol.Optional("routine_id"): cv.string,
             vol.Optional("is_private", default=False): cv.boolean,
         }
     ),
@@ -432,8 +431,6 @@ def async_setup_services(hass: HomeAssistant) -> None:
             "is_private": call.data["is_private"],
             "exercises": exercises,
         }
-        if call.data.get("routine_id"):
-            workout["routine_id"] = call.data["routine_id"]
 
         try:
             created = await coordinator.client.create_workout(workout)
