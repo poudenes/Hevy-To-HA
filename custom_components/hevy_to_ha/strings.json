@@ -361,6 +361,16 @@
           "description": "The account to use. Can be left out when only one is set up."
         }
       }
+    },
+    "refresh_routines": {
+      "name": "Refresh routines",
+      "description": "Fetches your routines from Hevy now, for example right after creating one in the app.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to use. Can be left out when only one is set up."
+        }
+      }
     }
   },
   "exceptions": {

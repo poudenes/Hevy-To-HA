@@ -361,6 +361,16 @@
           "description": "Het account om te gebruiken. Mag leeg blijven als er maar één is ingesteld."
         }
       }
+    },
+    "refresh_routines": {
+      "name": "Routines vernieuwen",
+      "description": "Haalt je routines nu op bij Hevy, bijvoorbeeld direct nadat je er een in de app hebt gemaakt.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te gebruiken. Mag leeg blijven als er maar één is ingesteld."
+        }
+      }
     }
   },
   "exceptions": {

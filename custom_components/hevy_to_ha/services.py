@@ -49,6 +49,7 @@ SERVICE_ADJUST_REST = "adjust_rest"
 SERVICE_SKIP_REST = "skip_rest"
 SERVICE_FINISH_WORKOUT = "finish_workout"
 SERVICE_CANCEL_WORKOUT = "cancel_workout"
+SERVICE_REFRESH_ROUTINES = "refresh_routines"
 
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
 SET_TYPES = ["warmup", "normal", "failure", "dropset"]
@@ -473,6 +474,16 @@ def async_setup_services(hass: HomeAssistant) -> None:
             raise _session_error(err) from err
         return {"title": session["title"], "exercises": len(session["exercises"]), "test_mode": session["test_mode"]}
 
+    async def refresh_routines(call: ServiceCall) -> None:
+        coordinator = _get_coordinator(hass, call)
+        try:
+            await coordinator.async_refresh_routines()
+        except HevyApiError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="api_error", translation_placeholders={"error": str(err)}
+            ) from err
+        coordinator.session._changed()  # refresh the routine list on the Active workout sensor
+
     async def finish_workout(call: ServiceCall) -> ServiceResponse:
         manager = _get_coordinator(hass, call).session
         try:
@@ -501,6 +512,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         (SERVICE_SKIP_REST, lambda m, d: m.skip_rest(), ENTRY_ONLY_SCHEMA),
         (SERVICE_CANCEL_WORKOUT, lambda m, d: m.cancel(), ENTRY_ONLY_SCHEMA),
     )
+    hass.services.async_register(DOMAIN, SERVICE_REFRESH_ROUTINES, refresh_routines, schema=ENTRY_ONLY_SCHEMA)
     for name, action, schema in session_services:
         hass.services.async_register(DOMAIN, name, _sync(action), schema=schema)
 

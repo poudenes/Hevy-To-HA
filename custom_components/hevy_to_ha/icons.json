@@ -44,6 +44,9 @@
     },
     "cancel_workout": {
       "service": "mdi:close-circle-outline"
+    },
+    "refresh_routines": {
+      "service": "mdi:refresh"
     }
   }
 }

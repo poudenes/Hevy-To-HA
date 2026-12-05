@@ -174,8 +174,15 @@ class HevyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._db["templates"] = templates
             self._db["templates_at"] = dt_util.utcnow().isoformat()
 
-    async def _refresh_routines(self) -> None:
-        if not self._due("routines_at", ROUTINES_REFRESH_HOURS):
+    async def async_refresh_routines(self) -> None:
+        """Fetch the routines now (e.g. right after creating one in the Hevy app)."""
+        await self._refresh_routines(force=True)
+        self._save()
+        if self.data is not None:
+            self.async_update_listeners()
+
+    async def _refresh_routines(self, force: bool = False) -> None:
+        if not force and not self._due("routines_at", ROUTINES_REFRESH_HOURS):
             return
         routines = [r for r in (normalize_routine(x) for x in await self.client.get_routines()) if r]
         self._db["routines"] = routines

@@ -313,3 +313,10 @@ cancel_workout:
       selector:
         config_entry:
           integration: hevy_to_ha
+
+refresh_routines:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha

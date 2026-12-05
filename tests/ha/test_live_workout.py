@@ -151,3 +151,11 @@ async def test_session_survives_reload(hass: HomeAssistant, entry) -> None:
     st = hass.states.get(ACTIVE)
     assert st.attributes["progress"]["done"] == 1
     assert st.attributes["session"]["current"] == [0, 1]
+
+
+async def test_refresh_routines_picks_up_new_routine(hass: HomeAssistant, entry, mock_api) -> None:
+    mock_api["get_routines"].return_value = [ROUTINE, {**ROUTINE, "id": "R_NEW", "title": "Brand new"}]
+    await call(hass, "refresh_routines")
+    await hass.async_block_till_done()
+    titles = [r["title"] for r in hass.states.get(ACTIVE).attributes["routines"]]
+    assert "Brand new" in titles

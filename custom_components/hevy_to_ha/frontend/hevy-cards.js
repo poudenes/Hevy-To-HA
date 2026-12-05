@@ -6,10 +6,10 @@
  *   custom:hevy-personal-records-card
  *   custom:hevy-activity-card
  *   custom:hevy-last-workout-card
- *   custom:hevy-workout-card
+ *   custom:hevy-live-workout-card
  * Bundled with the Hevy to HA integration: https://github.com/poudenes/Hevy-To-HA
  */
-const VERSION = "2.1.0";
+const VERSION = "2.1.1";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -1513,7 +1513,13 @@ class HevyWorkoutCard extends HevyBaseCard {
     this._flushAll();
   }
 
-  get _st() { return this._hass?.states[this._config.entity]; }
+  get _st() {
+    const states = this._hass?.states || {};
+    if (states[this._config.entity]) return states[this._config.entity];
+    // Renamed device (e.g. sensor.hevy_workout_active_workout): find the sensor by its attributes.
+    const id = Object.keys(states).find((k) => k.startsWith("sensor.") && k.endsWith("_active_workout") && Array.isArray(states[k].attributes.routines));
+    return id ? states[id] : undefined;
+  }
   get _session() { return this._st?.attributes.session || null; }
 
   _signature() {
@@ -1627,7 +1633,8 @@ class HevyWorkoutCard extends HevyBaseCard {
     return `
       ${this._header("mdi:weight-lifter", c.title || "Workout", "Choose a routine to start", c.test_mode ? "Test mode" : "")}
       ${banner}
-      <div class="section"><span class="label">Routines</span><span class="count">${routines.length}</span><span class="rule"></span></div>
+      <div class="section"><span class="label">Routines</span><span class="count">${routines.length}</span><span class="rule"></span>
+        <button class="refresh ${this._ui.busy ? "spin" : ""}" data-act="refresh" title="Fetch routines from Hevy" aria-label="Refresh routines"><ha-icon icon="mdi:refresh"></ha-icon></button></div>
       <div class="routines">${list}</div>`;
   }
 
@@ -1825,6 +1832,11 @@ class HevyWorkoutCard extends HevyBaseCard {
     const si = d.si != null ? Number(d.si) : null;
     switch (d.act) {
       case "toast": this._ui.toast = null; return this._redraw();
+      case "refresh":
+        this._ui.busy = true; this._redraw();
+        await this._call("refresh_routines");
+        this._ui.busy = false;
+        return this._redraw();
       case "start":
         this._ui.busy = true; this._redraw();
         await this._call("start_workout", { routine_id: d.id, test_mode: !!this._config.test_mode });
@@ -1892,6 +1904,10 @@ class HevyWorkoutCard extends HevyBaseCard {
   static get css() {
     return `
       .routines { display: grid; gap: 8px; }
+      .refresh { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--hc-muted); --mdc-icon-size: 16px; }
+      .refresh:hover { color: var(--hc-accent); background: var(--hc-track); }
+      .refresh.spin ha-icon { animation: spin 1s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
       .routine {
         display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 12px 12px 14px; border-radius: 14px;
         background: var(--hc-surface); box-shadow: inset 0 0 0 1px var(--hc-line); transition: background .15s, box-shadow .15s;
@@ -2011,7 +2027,7 @@ const CARDS = [
   ["hevy-weekly-volume-card", HevyWeeklyVolumeCard, "Hevy Weekly Volume", "Weekly training volume per muscle group, with expandable exercise breakdown."],
   ["hevy-personal-records-card", HevyPersonalRecordsCard, "Hevy Personal Records", "All personal records grouped by muscle, with estimated 1RM and filter chips."],
   ["hevy-activity-card", HevyActivityCard, "Hevy Activity", "Streak, weekly goal, this week's sessions and a training heatmap."],
-  ["hevy-workout-card", HevyWorkoutCard, "Hevy Workout", "Train from your Hevy routines: log sets, reps and RPE with a rest timer, then send the workout to Hevy."],
+  ["hevy-live-workout-card", HevyWorkoutCard, "Hevy Live Workout", "Train from your Hevy routines: log sets, reps and RPE with a rest timer, then send the workout to Hevy."],
   ["hevy-last-workout-card", HevyLastWorkoutCard, "Hevy Last Workout", "Your last session with volume, duration, comparison, exercises and what's up next."],
 ];
 
