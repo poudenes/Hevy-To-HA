@@ -21,6 +21,9 @@ Your complete [Hevy](https://www.hevyapp.com) workout history in Home Assistant,
 
 ## Installation
 
+> [!IMPORTANT]
+> Using [Hevy Workout Tracker](https://github.com/DisplacedForest/ha-hevy-tracker)? Remove it completely **before** you install Hevy to HA: delete the integration under **Settings → Devices & services**, remove its HACS download and restart Home Assistant. Hevy to HA uses the same entity IDs (`sensor.hevy_*`), so with both installed you get duplicate entities ending in `_2`. Keep your API key at hand; you can find it again at [hevy.com/settings?developer](https://hevy.com/settings?developer).
+
 ### HACS (recommended)
 
 1. Open **HACS**, then the menu in the top-right corner, then **Custom repositories**.
