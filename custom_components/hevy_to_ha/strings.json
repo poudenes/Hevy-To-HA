@@ -57,6 +57,378 @@
         "metric": "Metric (kg, km)",
         "imperial": "Imperial (lbs, mi)"
       }
+    },
+    "set_type": {
+      "options": {
+        "warmup": "Warm-up",
+        "normal": "Normal",
+        "failure": "Failure",
+        "dropset": "Drop set"
+      }
+    }
+  },
+  "services": {
+    "get_workout_history": {
+      "name": "Get workout history",
+      "description": "Returns your workouts of the last days with every exercise and set, in the units configured for the integration.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to read. Can be left out when only one is set up."
+        },
+        "days": {
+          "name": "Days",
+          "description": "How many days of history to return."
+        }
+      }
+    },
+    "get_exercise_catalog": {
+      "name": "Get exercise catalog",
+      "description": "Returns the cached Hevy exercise catalog (including your custom exercises) with the exact names and IDs that Log workout accepts.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to read. Can be left out when only one is set up."
+        }
+      }
+    },
+    "get_routines": {
+      "name": "Get routines",
+      "description": "Returns your saved Hevy routines with every set, in the units configured for the integration. The exercises can be passed straight to Log workout.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to read. Can be left out when only one is set up."
+        }
+      }
+    },
+    "log_workout": {
+      "name": "Log workout",
+      "description": "Saves a completed workout to Hevy. A workout logged by mistake can only be deleted in the Hevy app.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to log to. Can be left out when only one is set up."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Name of the workout."
+        },
+        "exercises": {
+          "name": "Exercises",
+          "description": "List of exercises. Each needs a name from the exercise catalog (or an exercise_template_id) and at least one set. A set takes an optional type (warmup, normal, failure, dropset), weight, reps, duration_seconds, distance and rpe. Weight and distance use the units configured for the integration."
+        },
+        "start_time": {
+          "name": "Start time",
+          "description": "When the workout started. Defaults to the end time minus the duration."
+        },
+        "end_time": {
+          "name": "End time",
+          "description": "When the workout ended. Defaults to now (or the start time plus the duration)."
+        },
+        "duration_minutes": {
+          "name": "Duration",
+          "description": "Length of the workout, used when the start or end time is left out."
+        },
+        "description": {
+          "name": "Description",
+          "description": "Optional notes for the workout."
+        },
+        "routine_id": {
+          "name": "Routine ID",
+          "description": "Optional ID of the routine this workout follows (see Get routines)."
+        },
+        "is_private": {
+          "name": "Private",
+          "description": "Hide the workout from your Hevy followers."
+        }
+      }
+    },
+    "start_workout": {
+      "name": "Start workout",
+      "description": "Starts a live workout from a Hevy routine. Progress is kept in Home Assistant until you finish or cancel it.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to use. Can be left out when only one is set up."
+        },
+        "routine_id": {
+          "name": "Routine",
+          "description": "ID of the Hevy routine to start (see the routines attribute of the Active workout sensor)."
+        },
+        "test_mode": {
+          "name": "Test mode",
+          "description": "Run through the workout without sending it to Hevy when finished."
+        },
+        "replace": {
+          "name": "Replace active workout",
+          "description": "Discard a workout that is already in progress."
+        }
+      }
+    },
+    "update_set": {
+      "name": "Update set",
+      "description": "Changes the values of a set in the active workout.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to use. Can be left out when only one is set up."
+        },
+        "exercise": {
+          "name": "Exercise",
+          "description": "Position of the exercise in the workout, starting at 0."
+        },
+        "set": {
+          "name": "Set",
+          "description": "Position of the set within the exercise, starting at 0."
+        },
+        "type": {
+          "name": "Set type",
+          "description": "Warm-up, normal, failure or drop set."
+        },
+        "weight": {
+          "name": "Weight",
+          "description": "Weight in the unit configured for the integration (kg or lbs)."
+        },
+        "reps": {
+          "name": "Reps",
+          "description": "Number of repetitions."
+        },
+        "duration_seconds": {
+          "name": "Duration",
+          "description": "Duration in seconds."
+        },
+        "distance": {
+          "name": "Distance",
+          "description": "Distance in km or mi (meters for short-distance exercises)."
+        },
+        "rpe": {
+          "name": "RPE",
+          "description": "Rate of perceived exertion, 6 to 10."
+        }
+      }
+    },
+    "complete_set": {
+      "name": "Complete set",
+      "description": "Marks a set as done (the current set when exercise and set are left out) and starts the rest timer.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to use. Can be left out when only one is set up."
+        },
+        "exercise": {
+          "name": "Exercise",
+          "description": "Position of the exercise in the workout, starting at 0."
+        },
+        "set": {
+          "name": "Set",
+          "description": "Position of the set within the exercise, starting at 0."
+        },
+        "type": {
+          "name": "Set type",
+          "description": "Warm-up, normal, failure or drop set."
+        },
+        "weight": {
+          "name": "Weight",
+          "description": "Weight in the unit configured for the integration (kg or lbs)."
+        },
+        "reps": {
+          "name": "Reps",
+          "description": "Number of repetitions."
+        },
+        "duration_seconds": {
+          "name": "Duration",
+          "description": "Duration in seconds."
+        },
+        "distance": {
+          "name": "Distance",
+          "description": "Distance in km or mi (meters for short-distance exercises)."
+        },
+        "rpe": {
+          "name": "RPE",
+          "description": "Rate of perceived exertion, 6 to 10."
+        }
+      }
+    },
+    "uncomplete_set": {
+      "name": "Undo set",
+      "description": "Marks a completed set as not done again.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to use. Can be left out when only one is set up."
+        },
+        "exercise": {
+          "name": "Exercise",
+          "description": "Position of the exercise in the workout, starting at 0."
+        },
+        "set": {
+          "name": "Set",
+          "description": "Position of the set within the exercise, starting at 0."
+        }
+      }
+    },
+    "select_set": {
+      "name": "Select set",
+      "description": "Makes a set the current set.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to use. Can be left out when only one is set up."
+        },
+        "exercise": {
+          "name": "Exercise",
+          "description": "Position of the exercise in the workout, starting at 0."
+        },
+        "set": {
+          "name": "Set",
+          "description": "Position of the set within the exercise, starting at 0."
+        }
+      }
+    },
+    "add_set": {
+      "name": "Add set",
+      "description": "Adds a set to an exercise, copying the last set.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to use. Can be left out when only one is set up."
+        },
+        "exercise": {
+          "name": "Exercise",
+          "description": "Position of the exercise in the workout, starting at 0."
+        }
+      }
+    },
+    "remove_set": {
+      "name": "Remove set",
+      "description": "Removes a set from an exercise.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to use. Can be left out when only one is set up."
+        },
+        "exercise": {
+          "name": "Exercise",
+          "description": "Position of the exercise in the workout, starting at 0."
+        },
+        "set": {
+          "name": "Set",
+          "description": "Position of the set within the exercise, starting at 0."
+        }
+      }
+    },
+    "adjust_rest": {
+      "name": "Adjust rest",
+      "description": "Adds or removes time from the running rest timer.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to use. Can be left out when only one is set up."
+        },
+        "seconds": {
+          "name": "Seconds",
+          "description": "Seconds to add (positive) or remove (negative)."
+        }
+      }
+    },
+    "skip_rest": {
+      "name": "Skip rest",
+      "description": "Ends the rest timer now.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to use. Can be left out when only one is set up."
+        }
+      }
+    },
+    "finish_workout": {
+      "name": "Finish workout",
+      "description": "Sends the completed sets to Hevy and ends the workout. In test mode nothing is sent. Workouts can only be deleted in the Hevy app.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to use. Can be left out when only one is set up."
+        }
+      }
+    },
+    "cancel_workout": {
+      "name": "Cancel workout",
+      "description": "Discards the active workout without sending anything to Hevy.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy account",
+          "description": "The account to use. Can be left out when only one is set up."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_found": {
+      "message": "No Hevy to HA account with ID {entry_id} was found."
+    },
+    "entry_not_loaded": {
+      "message": "The Hevy account {title} is not loaded."
+    },
+    "no_entries": {
+      "message": "No Hevy account is set up."
+    },
+    "entry_required": {
+      "message": "More than one Hevy account is set up; choose one with config_entry_id."
+    },
+    "unknown_exercise": {
+      "message": "Exercise \"{name}\" is not in the Hevy exercise catalog."
+    },
+    "unknown_exercise_suggest": {
+      "message": "Exercise \"{name}\" is not in the Hevy exercise catalog. Did you mean: {suggestions}?"
+    },
+    "unknown_template_id": {
+      "message": "Exercise template {id} is not in the Hevy exercise catalog."
+    },
+    "api_error": {
+      "message": "The Hevy API request failed: {error}"
+    },
+    "log_failed": {
+      "message": "Hevy did not accept the workout: {error}. Check the Hevy app before trying again."
+    },
+    "session_no_session": {
+      "message": "No workout is in progress."
+    },
+    "session_workout_active": {
+      "message": "A workout is already in progress. Finish or cancel it first, or start with replace."
+    },
+    "session_unknown_routine": {
+      "message": "That routine was not found in Hevy."
+    },
+    "session_empty_routine": {
+      "message": "That routine has no exercises."
+    },
+    "session_invalid_set": {
+      "message": "That exercise or set does not exist in the active workout."
+    },
+    "session_invalid_set_type": {
+      "message": "Unknown set type."
+    },
+    "session_invalid_rpe": {
+      "message": "RPE must be 6, 7, 7.5, 8, 8.5, 9, 9.5 or 10."
+    },
+    "session_set_empty": {
+      "message": "Enter the set's values before completing it."
+    },
+    "session_all_done": {
+      "message": "All sets are already completed."
+    },
+    "session_no_rest": {
+      "message": "No rest timer is running."
+    },
+    "session_last_set": {
+      "message": "An exercise needs at least one set."
+    },
+    "session_nothing_done": {
+      "message": "Complete at least one set before finishing the workout."
+    },
+    "session_session_error": {
+      "message": "The workout action failed."
     }
   }
 }

@@ -1,0 +1,49 @@
+{
+  "services": {
+    "get_workout_history": {
+      "service": "mdi:history"
+    },
+    "get_exercise_catalog": {
+      "service": "mdi:format-list-bulleted"
+    },
+    "get_routines": {
+      "service": "mdi:clipboard-list-outline"
+    },
+    "log_workout": {
+      "service": "mdi:dumbbell"
+    },
+    "start_workout": {
+      "service": "mdi:play-circle-outline"
+    },
+    "update_set": {
+      "service": "mdi:pencil"
+    },
+    "complete_set": {
+      "service": "mdi:check-circle-outline"
+    },
+    "uncomplete_set": {
+      "service": "mdi:undo"
+    },
+    "select_set": {
+      "service": "mdi:cursor-default-click"
+    },
+    "add_set": {
+      "service": "mdi:plus-circle-outline"
+    },
+    "remove_set": {
+      "service": "mdi:minus-circle-outline"
+    },
+    "adjust_rest": {
+      "service": "mdi:timer-plus-outline"
+    },
+    "skip_rest": {
+      "service": "mdi:skip-next"
+    },
+    "finish_workout": {
+      "service": "mdi:flag-checkered"
+    },
+    "cancel_workout": {
+      "service": "mdi:close-circle-outline"
+    }
+  }
+}

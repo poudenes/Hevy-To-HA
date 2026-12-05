@@ -1,0 +1,315 @@
+get_workout_history:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha
+    days:
+      default: 30
+      selector:
+        number:
+          min: 1
+          max: 3650
+          mode: box
+          unit_of_measurement: days
+
+get_exercise_catalog:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha
+
+get_routines:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha
+
+log_workout:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha
+    title:
+      required: true
+      example: "Push day"
+      selector:
+        text:
+    exercises:
+      required: true
+      example: >-
+        [{"name": "Bench Press (Barbell)", "sets": [{"type": "warmup", "weight": 40, "reps": 10},
+        {"weight": 80, "reps": 8, "rpe": 8}]}]
+      selector:
+        object:
+    start_time:
+      selector:
+        datetime:
+    end_time:
+      selector:
+        datetime:
+    duration_minutes:
+      selector:
+        number:
+          min: 1
+          max: 1440
+          mode: box
+          unit_of_measurement: min
+    description:
+      selector:
+        text:
+          multiline: true
+    routine_id:
+      selector:
+        text:
+    is_private:
+      default: false
+      selector:
+        boolean:
+
+start_workout:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha
+    routine_id:
+      required: true
+      selector:
+        text:
+    test_mode:
+      default: false
+      selector:
+        boolean:
+    replace:
+      default: false
+      selector:
+        boolean:
+
+update_set:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha
+    exercise:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 99
+          mode: box
+    set:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 99
+          mode: box
+    type:
+      selector:
+        select:
+          options: [warmup, normal, failure, dropset]
+          translation_key: set_type
+    weight:
+      selector:
+        number:
+          min: 0
+          max: 1000
+          mode: box
+          step: 0.25
+    reps:
+      selector:
+        number:
+          min: 0
+          max: 1000
+          mode: box
+    duration_seconds:
+      selector:
+        number:
+          min: 0
+          max: 86400
+          mode: box
+          unit_of_measurement: s
+    distance:
+      selector:
+        number:
+          min: 0
+          max: 1000
+          mode: box
+          step: 0.01
+    rpe:
+      selector:
+        select:
+          options: ['6', '7', '7.5', '8', '8.5', '9', '9.5', '10']
+
+complete_set:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha
+    exercise:
+      selector:
+        number:
+          min: 0
+          max: 99
+          mode: box
+    set:
+      selector:
+        number:
+          min: 0
+          max: 99
+          mode: box
+    type:
+      selector:
+        select:
+          options: [warmup, normal, failure, dropset]
+          translation_key: set_type
+    weight:
+      selector:
+        number:
+          min: 0
+          max: 1000
+          mode: box
+          step: 0.25
+    reps:
+      selector:
+        number:
+          min: 0
+          max: 1000
+          mode: box
+    duration_seconds:
+      selector:
+        number:
+          min: 0
+          max: 86400
+          mode: box
+          unit_of_measurement: s
+    distance:
+      selector:
+        number:
+          min: 0
+          max: 1000
+          mode: box
+          step: 0.01
+    rpe:
+      selector:
+        select:
+          options: ['6', '7', '7.5', '8', '8.5', '9', '9.5', '10']
+
+uncomplete_set:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha
+    exercise:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 99
+          mode: box
+    set:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 99
+          mode: box
+
+select_set:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha
+    exercise:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 99
+          mode: box
+    set:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 99
+          mode: box
+
+remove_set:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha
+    exercise:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 99
+          mode: box
+    set:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 99
+          mode: box
+
+add_set:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha
+    exercise:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 99
+          mode: box
+
+adjust_rest:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha
+    seconds:
+      required: true
+      selector:
+        number:
+          min: -3600
+          max: 3600
+          mode: box
+          unit_of_measurement: s
+
+skip_rest:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha
+
+finish_workout:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha
+
+cancel_workout:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hevy_to_ha

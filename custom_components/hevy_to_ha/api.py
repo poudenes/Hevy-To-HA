@@ -33,26 +33,42 @@ class HevyApiClient:
         self._api_key = api_key
         self._session = session
 
-    async def _request(self, method: str, endpoint: str, params: dict[str, Any] | None = None) -> Any:
+    async def _request(
+        self,
+        method: str,
+        endpoint: str,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
+    ) -> Any:
         url = f"{API_BASE_URL}{endpoint}"
         headers = {"api-key": self._api_key, "accept": "application/json"}
-        for attempt in range(3):
+        # Never retry a POST: a timeout or 5xx may still have created the workout.
+        retries = 3 if method == "GET" else 1
+        for attempt in range(retries):
             try:
                 async with asyncio.timeout(API_TIMEOUT):
-                    async with self._session.request(method, url, headers=headers, params=params) as resp:
+                    async with self._session.request(method, url, headers=headers, params=params, json=json) as resp:
                         if resp.status in (401, 403):
                             raise HevyAuthError(f"Hevy rejected the API key (HTTP {resp.status})")
                         if resp.status == 404:
                             raise HevyNotFoundError(f"{endpoint} returned HTTP 404")
                         if resp.status == 429 or resp.status >= 500:
-                            if attempt < 2:
+                            if attempt < retries - 1:
                                 await asyncio.sleep(2 * (attempt + 1))
                                 continue
                         if resp.status >= 400:
-                            raise HevyApiError(f"{endpoint} returned HTTP {resp.status}")
+                            detail = ""
+                            if resp.status < 500:
+                                try:
+                                    body = await resp.json(content_type=None)
+                                except (aiohttp.ContentTypeError, ValueError):
+                                    body = None
+                                if isinstance(body, dict) and body.get("error"):
+                                    detail = f": {body['error']}"
+                            raise HevyApiError(f"{endpoint} returned HTTP {resp.status}{detail}")
                         return await resp.json(content_type=None)
             except TimeoutError as err:
-                if attempt < 2:
+                if attempt < retries - 1:
                     continue
                 raise HevyApiError(f"Timeout calling {endpoint}") from err
             except aiohttp.ClientError as err:
@@ -104,3 +120,11 @@ class HevyApiClient:
 
     async def get_body_measurements(self) -> list[dict[str, Any]]:
         return [b async for b in self._paged("/body_measurements", "body_measurements", API_PAGE_SIZE)]
+
+    async def create_workout(self, workout: dict[str, Any]) -> dict[str, Any]:
+        """POST a completed workout. Returns the created workout (or {} when Hevy sends none back)."""
+        data = await self._request("POST", "/workouts", json={"workout": workout})
+        created = data.get("workout", data) if isinstance(data, dict) else data
+        if isinstance(created, list):
+            created = created[0] if created else {}
+        return created if isinstance(created, dict) else {}

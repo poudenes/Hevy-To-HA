@@ -57,6 +57,378 @@
         "metric": "Metrisch (kg, km)",
         "imperial": "Imperiaal (lbs, mi)"
       }
+    },
+    "set_type": {
+      "options": {
+        "warmup": "Warming-up",
+        "normal": "Normaal",
+        "failure": "Tot falen",
+        "dropset": "Dropset"
+      }
+    }
+  },
+  "services": {
+    "get_workout_history": {
+      "name": "Workoutgeschiedenis ophalen",
+      "description": "Geeft je workouts van de afgelopen dagen met alle oefeningen en sets, in de eenheden die voor de integratie zijn ingesteld.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te lezen. Mag leeg blijven als er maar één is ingesteld."
+        },
+        "days": {
+          "name": "Dagen",
+          "description": "Hoeveel dagen geschiedenis je terugkrijgt."
+        }
+      }
+    },
+    "get_exercise_catalog": {
+      "name": "Oefeningencatalogus ophalen",
+      "description": "Geeft de opgeslagen Hevy-oefeningencatalogus (inclusief je eigen oefeningen) met de exacte namen en ID's die Workout loggen accepteert.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te lezen. Mag leeg blijven als er maar één is ingesteld."
+        }
+      }
+    },
+    "get_routines": {
+      "name": "Routines ophalen",
+      "description": "Geeft je opgeslagen Hevy-routines met alle sets, in de eenheden die voor de integratie zijn ingesteld. De oefeningen kun je direct aan Workout loggen doorgeven.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te lezen. Mag leeg blijven als er maar één is ingesteld."
+        }
+      }
+    },
+    "log_workout": {
+      "name": "Workout loggen",
+      "description": "Slaat een afgeronde workout op in Hevy. Een per ongeluk gelogde workout kun je alleen in de Hevy-app verwijderen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om naar te loggen. Mag leeg blijven als er maar één is ingesteld."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Naam van de workout."
+        },
+        "exercises": {
+          "name": "Oefeningen",
+          "description": "Lijst met oefeningen. Elke oefening heeft een naam uit de oefeningencatalogus (of een exercise_template_id) en minstens één set nodig. Een set heeft een optioneel type (warmup, normal, failure, dropset), weight, reps, duration_seconds, distance en rpe. Gewicht en afstand gebruiken de eenheden die voor de integratie zijn ingesteld."
+        },
+        "start_time": {
+          "name": "Starttijd",
+          "description": "Wanneer de workout begon. Standaard de eindtijd min de duur."
+        },
+        "end_time": {
+          "name": "Eindtijd",
+          "description": "Wanneer de workout eindigde. Standaard nu (of de starttijd plus de duur)."
+        },
+        "duration_minutes": {
+          "name": "Duur",
+          "description": "Lengte van de workout, gebruikt als de start- of eindtijd ontbreekt."
+        },
+        "description": {
+          "name": "Beschrijving",
+          "description": "Optionele notities bij de workout."
+        },
+        "routine_id": {
+          "name": "Routine-ID",
+          "description": "Optionele ID van de routine die deze workout volgt (zie Routines ophalen)."
+        },
+        "is_private": {
+          "name": "Privé",
+          "description": "Verberg de workout voor je volgers op Hevy."
+        }
+      }
+    },
+    "start_workout": {
+      "name": "Workout starten",
+      "description": "Start een live workout vanuit een Hevy-routine. De voortgang blijft in Home Assistant tot je afrondt of annuleert.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te gebruiken. Mag leeg blijven als er maar één is ingesteld."
+        },
+        "routine_id": {
+          "name": "Routine",
+          "description": "ID van de Hevy-routine (zie het attribuut routines van de sensor Active workout)."
+        },
+        "test_mode": {
+          "name": "Testmodus",
+          "description": "Doorloop de workout zonder hem bij afronden naar Hevy te sturen."
+        },
+        "replace": {
+          "name": "Lopende workout vervangen",
+          "description": "Gooi een workout die al bezig is weg."
+        }
+      }
+    },
+    "update_set": {
+      "name": "Set aanpassen",
+      "description": "Wijzigt de waarden van een set in de lopende workout.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te gebruiken. Mag leeg blijven als er maar één is ingesteld."
+        },
+        "exercise": {
+          "name": "Oefening",
+          "description": "Positie van de oefening in de workout, beginnend bij 0."
+        },
+        "set": {
+          "name": "Set",
+          "description": "Positie van de set binnen de oefening, beginnend bij 0."
+        },
+        "type": {
+          "name": "Soort set",
+          "description": "Warming-up, normaal, tot falen of dropset."
+        },
+        "weight": {
+          "name": "Gewicht",
+          "description": "Gewicht in de eenheid van de integratie (kg of lbs)."
+        },
+        "reps": {
+          "name": "Herhalingen",
+          "description": "Aantal herhalingen."
+        },
+        "duration_seconds": {
+          "name": "Duur",
+          "description": "Duur in seconden."
+        },
+        "distance": {
+          "name": "Afstand",
+          "description": "Afstand in km of mi (meters voor korte afstanden)."
+        },
+        "rpe": {
+          "name": "RPE",
+          "description": "Ervaren inspanning, 6 tot 10."
+        }
+      }
+    },
+    "complete_set": {
+      "name": "Set afronden",
+      "description": "Markeert een set als klaar (de huidige set als oefening en set leeg blijven) en start de rusttimer.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te gebruiken. Mag leeg blijven als er maar één is ingesteld."
+        },
+        "exercise": {
+          "name": "Oefening",
+          "description": "Positie van de oefening in de workout, beginnend bij 0."
+        },
+        "set": {
+          "name": "Set",
+          "description": "Positie van de set binnen de oefening, beginnend bij 0."
+        },
+        "type": {
+          "name": "Soort set",
+          "description": "Warming-up, normaal, tot falen of dropset."
+        },
+        "weight": {
+          "name": "Gewicht",
+          "description": "Gewicht in de eenheid van de integratie (kg of lbs)."
+        },
+        "reps": {
+          "name": "Herhalingen",
+          "description": "Aantal herhalingen."
+        },
+        "duration_seconds": {
+          "name": "Duur",
+          "description": "Duur in seconden."
+        },
+        "distance": {
+          "name": "Afstand",
+          "description": "Afstand in km of mi (meters voor korte afstanden)."
+        },
+        "rpe": {
+          "name": "RPE",
+          "description": "Ervaren inspanning, 6 tot 10."
+        }
+      }
+    },
+    "uncomplete_set": {
+      "name": "Set terugzetten",
+      "description": "Zet een afgeronde set terug naar niet klaar.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te gebruiken. Mag leeg blijven als er maar één is ingesteld."
+        },
+        "exercise": {
+          "name": "Oefening",
+          "description": "Positie van de oefening in de workout, beginnend bij 0."
+        },
+        "set": {
+          "name": "Set",
+          "description": "Positie van de set binnen de oefening, beginnend bij 0."
+        }
+      }
+    },
+    "select_set": {
+      "name": "Set kiezen",
+      "description": "Maakt een set de huidige set.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te gebruiken. Mag leeg blijven als er maar één is ingesteld."
+        },
+        "exercise": {
+          "name": "Oefening",
+          "description": "Positie van de oefening in de workout, beginnend bij 0."
+        },
+        "set": {
+          "name": "Set",
+          "description": "Positie van de set binnen de oefening, beginnend bij 0."
+        }
+      }
+    },
+    "add_set": {
+      "name": "Set toevoegen",
+      "description": "Voegt een set toe aan een oefening, als kopie van de laatste set.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te gebruiken. Mag leeg blijven als er maar één is ingesteld."
+        },
+        "exercise": {
+          "name": "Oefening",
+          "description": "Positie van de oefening in de workout, beginnend bij 0."
+        }
+      }
+    },
+    "remove_set": {
+      "name": "Set verwijderen",
+      "description": "Verwijdert een set uit een oefening.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te gebruiken. Mag leeg blijven als er maar één is ingesteld."
+        },
+        "exercise": {
+          "name": "Oefening",
+          "description": "Positie van de oefening in de workout, beginnend bij 0."
+        },
+        "set": {
+          "name": "Set",
+          "description": "Positie van de set binnen de oefening, beginnend bij 0."
+        }
+      }
+    },
+    "adjust_rest": {
+      "name": "Rust aanpassen",
+      "description": "Voegt tijd toe aan of haalt tijd af van de lopende rusttimer.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te gebruiken. Mag leeg blijven als er maar één is ingesteld."
+        },
+        "seconds": {
+          "name": "Seconden",
+          "description": "Seconden erbij (positief) of eraf (negatief)."
+        }
+      }
+    },
+    "skip_rest": {
+      "name": "Rust overslaan",
+      "description": "Stopt de rusttimer meteen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te gebruiken. Mag leeg blijven als er maar één is ingesteld."
+        }
+      }
+    },
+    "finish_workout": {
+      "name": "Workout afronden",
+      "description": "Stuurt de afgeronde sets naar Hevy en beëindigt de workout. In testmodus wordt niets verstuurd. Workouts verwijder je alleen in de Hevy-app.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te gebruiken. Mag leeg blijven als er maar één is ingesteld."
+        }
+      }
+    },
+    "cancel_workout": {
+      "name": "Workout annuleren",
+      "description": "Gooit de lopende workout weg zonder iets naar Hevy te sturen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hevy-account",
+          "description": "Het account om te gebruiken. Mag leeg blijven als er maar één is ingesteld."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_found": {
+      "message": "Er is geen Hevy to HA-account met ID {entry_id} gevonden."
+    },
+    "entry_not_loaded": {
+      "message": "Het Hevy-account {title} is niet geladen."
+    },
+    "no_entries": {
+      "message": "Er is geen Hevy-account ingesteld."
+    },
+    "entry_required": {
+      "message": "Er is meer dan één Hevy-account ingesteld; kies er een met config_entry_id."
+    },
+    "unknown_exercise": {
+      "message": "Oefening \"{name}\" staat niet in de Hevy-oefeningencatalogus."
+    },
+    "unknown_exercise_suggest": {
+      "message": "Oefening \"{name}\" staat niet in de Hevy-oefeningencatalogus. Bedoel je: {suggestions}?"
+    },
+    "unknown_template_id": {
+      "message": "Oefeningtemplate {id} staat niet in de Hevy-oefeningencatalogus."
+    },
+    "api_error": {
+      "message": "Het verzoek aan de Hevy-API is mislukt: {error}"
+    },
+    "log_failed": {
+      "message": "Hevy heeft de workout niet geaccepteerd: {error}. Kijk in de Hevy-app voordat je het opnieuw probeert."
+    },
+    "session_no_session": {
+      "message": "Er is geen workout bezig."
+    },
+    "session_workout_active": {
+      "message": "Er is al een workout bezig. Rond hem eerst af of annuleer hem, of start met vervangen."
+    },
+    "session_unknown_routine": {
+      "message": "Die routine is niet gevonden in Hevy."
+    },
+    "session_empty_routine": {
+      "message": "Die routine heeft geen oefeningen."
+    },
+    "session_invalid_set": {
+      "message": "Die oefening of set bestaat niet in de lopende workout."
+    },
+    "session_invalid_set_type": {
+      "message": "Onbekende soort set."
+    },
+    "session_invalid_rpe": {
+      "message": "RPE moet 6, 7, 7,5, 8, 8,5, 9, 9,5 of 10 zijn."
+    },
+    "session_set_empty": {
+      "message": "Vul eerst de waarden van de set in."
+    },
+    "session_all_done": {
+      "message": "Alle sets zijn al afgerond."
+    },
+    "session_no_rest": {
+      "message": "Er loopt geen rusttimer."
+    },
+    "session_last_set": {
+      "message": "Een oefening heeft minstens één set nodig."
+    },
+    "session_nothing_done": {
+      "message": "Rond minstens één set af voordat je de workout afrondt."
+    },
+    "session_session_error": {
+      "message": "De workout-actie is mislukt."
     }
   }
 }

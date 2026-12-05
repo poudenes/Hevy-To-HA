@@ -17,6 +17,8 @@ from homeassistant.helpers.typing import ConfigType
 from .api import HevyApiClient
 from .const import CONF_API_KEY, DOMAIN, FRONTEND_CARDS_FILE, FRONTEND_URL_BASE, VERSION
 from .coordinator import HevyCoordinator
+from .services import async_setup_services
+from .session import WorkoutSessionManager
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,7 +29,8 @@ type HevyConfigEntry = ConfigEntry[HevyCoordinator]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Serve the bundled Lovelace cards and load them on every dashboard."""
+    """Register the actions and serve the bundled Lovelace cards on every dashboard."""
+    async_setup_services(hass)
     url = f"{FRONTEND_URL_BASE}/{FRONTEND_CARDS_FILE}"
     path = Path(__file__).parent / "frontend" / FRONTEND_CARDS_FILE
     if getattr(hass, "http", None) is None:
@@ -45,6 +48,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: HevyConfigEntry) -> bool
     coordinator = HevyCoordinator(hass, entry, client)
     await coordinator.async_load()
     await coordinator.async_config_entry_first_refresh()
+    coordinator.session = WorkoutSessionManager(hass, coordinator, entry.entry_id)
+    await coordinator.session.async_load()
+    entry.async_on_unload(coordinator.session.async_shutdown)
     entry.runtime_data = coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -70,6 +76,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: HevyConfigEntry) -> boo
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         await entry.runtime_data.async_flush()
+        await entry.runtime_data.session.async_flush()
     return unloaded
 
 

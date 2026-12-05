@@ -269,6 +269,7 @@ class HevyBodySensor(HevyEntity, SensorEntity):
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator: HevyCoordinator = entry.runtime_data
     async_add_entities(HevySensor(coordinator, d) for d in SENSORS)
+    async_add_entities([HevyActiveWorkoutSensor(coordinator), HevyRestTimerSensor(coordinator)])
 
     known_ex: set[str] = set()
     known_body: set[str] = set()
@@ -290,3 +291,83 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 
     _add_dynamic()
     entry.async_on_unload(coordinator.async_add_listener(_add_dynamic))
+
+
+# ------------------------------------------------------------------ live workout
+
+
+class _HevySessionEntity(HevyEntity, SensorEntity):
+    """Updates on coordinator refreshes and on every change of the live workout."""
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.coordinator.session.async_add_listener(self.async_write_ha_state))
+
+    @property
+    def _session(self) -> dict[str, Any] | None:
+        return self.coordinator.session.session
+
+
+class HevyActiveWorkoutSensor(_HevySessionEntity):
+    """State idle / active / resting; attributes carry everything the workout card needs."""
+
+    _attr_name = "Active workout"
+    _attr_icon = "mdi:weight-lifter"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["idle", "active", "resting"]
+    _unrecorded_attributes = frozenset({"session", "routines", "last_result", "progress"})
+
+    def __init__(self, coordinator: HevyCoordinator) -> None:
+        super().__init__(coordinator, "active_workout")
+
+    @property
+    def native_value(self) -> str:
+        s = self._session
+        if not s:
+            return "idle"
+        return "resting" if s.get("rest") else "active"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        from .workout_session import progress
+
+        manager = self.coordinator.session
+        s = self._session
+        attrs: dict[str, Any] = {
+            "routines": manager.routines(),
+            "weight_unit": self.coordinator.units.weight_unit,
+            "distance_unit": self.coordinator.units.distance_unit,
+            "last_result": manager.last_result,
+        }
+        if s:
+            attrs.update(
+                {
+                    "title": s["title"],
+                    "started_at": s["started_at"],
+                    "test_mode": s.get("test_mode", False),
+                    "progress": progress(s),
+                    "session": s,
+                }
+            )
+        return attrs
+
+
+class HevyRestTimerSensor(_HevySessionEntity):
+    """Timestamp when the current rest ends (unknown when not resting); usable in time triggers."""
+
+    _attr_name = "Rest timer"
+    _attr_icon = "mdi:timer-sand"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator: HevyCoordinator) -> None:
+        super().__init__(coordinator, "rest_timer")
+
+    @property
+    def native_value(self):
+        rest = (self._session or {}).get("rest")
+        return parse_dt(rest["ends_at"]) if rest else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        rest = (self._session or {}).get("rest") or {}
+        return {"seconds": rest.get("seconds"), "exercise": rest.get("exercise"), "next": rest.get("next")}

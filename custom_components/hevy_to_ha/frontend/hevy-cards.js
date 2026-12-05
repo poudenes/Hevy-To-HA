@@ -1,14 +1,15 @@
 /*!
  * Hevy Cards for Home Assistant
- * Lovelace cards for the ha-hevy-tracker integration:
+ * Lovelace cards for the Hevy to HA integration:
  *   custom:hevy-muscle-recovery-card
  *   custom:hevy-weekly-volume-card
  *   custom:hevy-personal-records-card
  *   custom:hevy-activity-card
  *   custom:hevy-last-workout-card
+ *   custom:hevy-workout-card
  * Bundled with the Hevy to HA integration: https://github.com/poudenes/Hevy-To-HA
  */
-const VERSION = "2.0.0";
+const VERSION = "2.1.0";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -1439,6 +1440,570 @@ class HevyLastWorkoutCard extends HevyBaseCard {
   }
 }
 
+/* ============================================================ WORKOUT CARD */
+
+const SET_TYPE_LABEL = { warmup: "W", failure: "F", dropset: "D" };
+const SET_TYPE_ORDER = ["normal", "warmup", "failure", "dropset"];
+const RPE_CHOICES = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+
+const mmss = (sec) => {
+  sec = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+};
+const parseDuration = (txt) => {
+  const t = String(txt).trim();
+  if (!t) return null;
+  if (t.includes(":")) {
+    const parts = t.split(":").map((x) => parseInt(x, 10) || 0);
+    return parts.reduce((acc, p) => acc * 60 + p, 0);
+  }
+  const n = parseInt(t, 10);
+  return isFinite(n) ? n : null;
+};
+
+class HevyWorkoutCard extends HevyBaseCard {
+  static get defaults() {
+    return {
+      entity: "sensor.hevy_active_workout",
+      show_header: true,
+      test_mode: false,
+      show_previous: true,
+      weight_step: 0,           // 0 = 2.5 kg / 5 lbs
+    };
+  }
+
+  static getStubConfig() { return { entity: "sensor.hevy_active_workout", test_mode: true }; }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        { name: "entity", required: true, selector: { entity: { domain: "sensor" } } },
+        { name: "title", selector: { text: {} } },
+        { type: "grid", name: "", schema: [
+          { name: "test_mode", selector: { boolean: {} } },
+          { name: "show_previous", selector: { boolean: {} } },
+          { name: "show_header", selector: { boolean: {} } },
+          { name: "weight_step", selector: { number: { min: 0, max: 20, step: 0.25, mode: "box" } } },
+        ] },
+        { name: "accent_color", selector: { text: {} } },
+      ],
+      computeLabel: (s) => ({
+        entity: "Active workout sensor", title: "Title",
+        test_mode: "Test mode (nothing is sent to Hevy)", show_previous: "Show previous session",
+        show_header: "Show header", weight_step: "Weight step (0 = 2.5 kg / 5 lbs)",
+        accent_color: "Accent colour (CSS, optional)",
+      })[s.name],
+    };
+  }
+
+  constructor() {
+    super();
+    this._ui = { open: null, rpe: null, confirm: null, busy: false, toast: null };
+    this._pending = new Map();   // "ei:si" -> {changes, timer}
+    this._buzzed = null;
+  }
+
+  connectedCallback() {
+    this._tick = setInterval(() => this._tickClock(), 500);
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._tick);
+    this._flushAll();
+  }
+
+  get _st() { return this._hass?.states[this._config.entity]; }
+  get _session() { return this._st?.attributes.session || null; }
+
+  _signature() {
+    const st = this._st;
+    if (!st) return "missing";
+    const s = st.attributes.session;
+    return [st.state, s ? `${s.id}:${s.revision}` : "", JSON.stringify(st.attributes.routines || []),
+      JSON.stringify(st.attributes.last_result || null), JSON.stringify(this._ui)].join("|");
+  }
+
+  _update(force) {
+    // Never re-render under the user's fingers: wait until typing and pending edits are done.
+    const focused = this.shadowRoot.activeElement;
+    if (!force && (this._pending.size || (focused && focused.tagName === "INPUT"))) { this._deferred = true; return; }
+    this._deferred = false;
+    super._update(force);
+  }
+
+  _redraw() { this._sig = null; this._update(true); }
+
+  /* ----------------------------------------------------------- services */
+
+  async _call(service, data = {}) {
+    try {
+      await this._hass.callService("hevy_to_ha", service, data);
+      return true;
+    } catch (err) {
+      this._ui.toast = err?.message || String(err);
+      this._redraw();
+      return false;
+    }
+  }
+
+  _queue(ei, si, changes) {
+    const key = `${ei}:${si}`;
+    const entry = this._pending.get(key) || { changes: {}, timer: null };
+    Object.assign(entry.changes, changes);
+    clearTimeout(entry.timer);
+    entry.timer = setTimeout(() => this._flush(key), 700);
+    this._pending.set(key, entry);
+  }
+
+  async _flush(key) {
+    const entry = this._pending.get(key);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    this._pending.delete(key);
+    const [ei, si] = key.split(":").map(Number);
+    await this._call("update_set", { exercise: ei, set: si, ...entry.changes });
+    if (!this._pending.size && this._deferred) this._update(false);
+  }
+
+  async _flushAll() {
+    await Promise.all([...this._pending.keys()].map((k) => this._flush(k)));
+  }
+
+  /* ----------------------------------------------------------- clock */
+
+  _tickClock() {
+    const root = this.shadowRoot;
+    const s = this._session;
+    if (!s || !root) return;
+    const el = root.querySelector("[data-elapsed]");
+    if (el) el.textContent = mmss((Date.now() - new Date(s.started_at)) / 1000);
+    const rest = s.rest;
+    const r = root.querySelector("[data-rest]");
+    if (rest && r) {
+      const left = (new Date(rest.ends_at) - Date.now()) / 1000;
+      r.textContent = left > 0 ? mmss(Math.ceil(left)) : "Go!";
+      const ring = root.querySelector("[data-ring]");
+      if (ring) {
+        const total = Math.max(1, Number(rest.seconds) || 1);
+        ring.style.strokeDashoffset = String(100 - Math.max(0, Math.min(100, (left / total) * 100)));
+      }
+      if (left <= 0 && this._buzzed !== rest.ends_at) {
+        this._buzzed = rest.ends_at;
+        navigator.vibrate?.([180, 90, 180]);
+        root.querySelector(".rest")?.classList.add("over");
+      }
+    }
+  }
+
+  /* ----------------------------------------------------------- render */
+
+  _body() {
+    const c = this._config;
+    const st = this._st;
+    if (!st) return this._header("mdi:weight-lifter", c.title || "Workout") + this._missing(c.entity);
+    const toast = this._ui.toast ? `<div class="toast" data-act="toast">${esc(this._ui.toast)}<ha-icon icon="mdi:close"></ha-icon></div>` : "";
+    return (this._session ? this._active(st) : this._idle(st)) + toast;
+  }
+
+  _idle(st) {
+    const c = this._config;
+    const a = st.attributes;
+    const routines = a.routines || [];
+    const res = a.last_result;
+    const recent = res && res.finished_at && Date.now() - new Date(res.finished_at) < 6 * 3600 * 1000;
+    const banner = recent ? `
+      <div class="result ${res.test_mode ? "test" : ""}">
+        <ha-icon icon="${res.test_mode ? "mdi:flask-outline" : "mdi:check-circle"}"></ha-icon>
+        <div><b>${esc(res.title)}</b> ${res.test_mode ? "test run finished – nothing was sent to Hevy" : "saved to Hevy"}
+        <span>${res.sets} ${res.sets === 1 ? "set" : "sets"}</span></div>
+      </div>` : "";
+    const list = routines.length ? routines.map((r, i) => `
+      <button class="routine rise" style="--i:${i}" data-act="start" data-id="${esc(r.id)}" ${this._ui.busy ? "disabled" : ""}>
+        <div class="r-t"><div class="r-n">${esc(r.title)}</div><div class="r-m">${r.exercises} exercises</div></div>
+        <span class="play"><ha-icon icon="mdi:play"></ha-icon></span>
+      </button>`).join("")
+      : `<div class="empty"><ha-icon icon="mdi:clipboard-text-outline"></ha-icon>No routines yet. Create one in the Hevy app.</div>`;
+    return `
+      ${this._header("mdi:weight-lifter", c.title || "Workout", "Choose a routine to start", c.test_mode ? "Test mode" : "")}
+      ${banner}
+      <div class="section"><span class="label">Routines</span><span class="count">${routines.length}</span><span class="rule"></span></div>
+      <div class="routines">${list}</div>`;
+  }
+
+  _active(st) {
+    const c = this._config;
+    const s = this._session;
+    const p = st.attributes.progress || { done: 0, total: 0 };
+    const pct = p.total ? (p.done / p.total) * 100 : 0;
+    const cur = s.current || null;
+    const open = this._ui.open ?? (cur ? cur[0] : 0);
+    const head = this._header("mdi:weight-lifter", c.title || s.title,
+      `<span data-elapsed>${mmss((Date.now() - new Date(s.started_at)) / 1000)}</span> · ${p.done}/${p.total} sets`,
+      s.test_mode ? "Test mode" : "");
+    const err = s.last_error ? `<div class="warn">Sending failed: ${esc(s.last_error)}. Check the Hevy app before trying again – finishing again first checks whether Hevy already has it.</div>` : "";
+    return `
+      ${head}
+      <div class="track prog"><span class="fill" style="width:${pct}%"></span></div>
+      ${this._rest(s)}
+      ${err}
+      <div class="exs">${s.exercises.map((ex, ei) => this._exerciseBlock(s, ex, ei, open === ei, cur)).join("")}</div>
+      ${this._footer(s, p)}`;
+  }
+
+  _rest(s) {
+    const rest = s.rest;
+    if (!rest) return "";
+    const left = Math.max(0, (new Date(rest.ends_at) - Date.now()) / 1000);
+    const total = Math.max(1, Number(rest.seconds) || 1);
+    const off = 100 - Math.min(100, (left / total) * 100);
+    return `
+      <div class="rest">
+        <svg class="ring" viewBox="0 0 36 36" aria-hidden="true">
+          <circle cx="18" cy="18" r="15.9" pathLength="100" class="ring-bg"></circle>
+          <circle cx="18" cy="18" r="15.9" pathLength="100" class="ring-fg" data-ring style="stroke-dashoffset:${off}"></circle>
+        </svg>
+        <div class="rest-t">
+          <div class="eyebrow">Rest</div>
+          <div class="rest-v" data-rest>${left > 0 ? mmss(Math.ceil(left)) : "Go!"}</div>
+          ${rest.next ? `<div class="rest-n">Next: ${esc(rest.next)}</div>` : ""}
+        </div>
+        <div class="rest-b">
+          <button class="pillbtn" data-act="rest" data-d="-15">−15</button>
+          <button class="pillbtn" data-act="rest" data-d="15">+15</button>
+          <button class="pillbtn strong" data-act="skip">Skip</button>
+        </div>
+      </div>`;
+  }
+
+  _exerciseBlock(s, ex, ei, open, cur) {
+    const done = ex.sets.filter((x) => x.done).length;
+    const full = String(ex.title || "");
+    const m = full.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+    const name = m ? m[1] : full;
+    const equip = m ? m[2] : "";
+    const isCur = cur && cur[0] === ei;
+    const complete = done === ex.sets.length;
+    const dots = ex.sets.map((x) => `<span class="sd ${x.done ? "on" : ""}"></span>`).join("");
+    const head = `
+      <button class="ex-h" data-act="open" data-ei="${ei}" aria-expanded="${open}">
+        <span class="ex-i ${complete ? "ok" : isCur ? "cur" : ""}">${complete ? `<ha-icon icon="mdi:check"></ha-icon>` : ei + 1}</span>
+        <span class="ex-t">
+          <span class="ex-n">${esc(name)}${equip ? `<span class="pill">${esc(equip)}</span>` : ""}${ex.superset_id != null ? `<span class="pill ss">Superset</span>` : ""}</span>
+          <span class="ex-m">${done}/${ex.sets.length} sets${ex.rest_seconds ? ` · rest ${mmss(ex.rest_seconds)}` : ""}</span>
+        </span>
+        <span class="dots">${dots}</span>
+        <ha-icon class="chev" icon="mdi:chevron-${open ? "up" : "down"}"></ha-icon>
+      </button>`;
+    if (!open) return `<div class="ex ${isCur ? "is-cur" : ""}">${head}</div>`;
+    const fields = ex.fields || ["weight", "reps"];
+    const labels = fields.map((f) => `<span>${esc(this._fieldLabel(s, ex, f))}</span>`).join("");
+    const rows = ex.sets.map((set, si) => this._setRow(s, ex, ei, set, si, cur)).join("");
+    return `
+      <div class="ex open ${isCur ? "is-cur" : ""}">
+        ${head}
+        ${ex.notes ? `<div class="notes">${esc(ex.notes)}</div>` : ""}
+        <div class="grid-h" style="--n:${fields.length}"><span>Set</span>${labels}<span>${fields.includes("reps") ? "RPE" : ""}</span><span></span></div>
+        ${rows}
+        <button class="add" data-act="add" data-ei="${ei}"><ha-icon icon="mdi:plus"></ha-icon>Add set</button>
+      </div>`;
+  }
+
+  _fieldLabel(s, ex, f) {
+    return { weight: s.weight_unit || "kg", reps: "Reps", duration_seconds: "Time", distance: ex.distance_unit || s.distance_unit || "km" }[f] || f;
+  }
+
+  _fmtField(f, v) {
+    if (v == null || v === "") return "";
+    if (f === "duration_seconds") return mmss(v);
+    return String(Math.round(Number(v) * 100) / 100);
+  }
+
+  _setRow(s, ex, ei, set, si, cur) {
+    const fields = ex.fields || ["weight", "reps"];
+    const isCur = cur && cur[0] === ei && cur[1] === si;
+    const workIdx = ex.sets.slice(0, si + 1).filter((x) => x.type !== "warmup").length;
+    const badge = SET_TYPE_LABEL[set.type] || String(workIdx);
+    const pend = this._pending.get(`${ei}:${si}`)?.changes || {};
+    const val = (f) => (f in pend ? pend[f] : set[f]);
+    const inputs = fields.map((f) => `
+      <div class="step">
+        <button class="sb" data-act="step" data-ei="${ei}" data-si="${si}" data-f="${f}" data-d="-1" aria-label="Less" ${set.done ? "disabled" : ""}>−</button>
+        <input inputmode="${f === "duration_seconds" ? "text" : "decimal"}" data-ei="${ei}" data-si="${si}" data-f="${f}"
+          value="${esc(this._fmtField(f, val(f)))}" placeholder="–" ${set.done ? "disabled" : ""} aria-label="${esc(this._fieldLabel(s, ex, f))}">
+        <button class="sb" data-act="step" data-ei="${ei}" data-si="${si}" data-f="${f}" data-d="1" aria-label="More" ${set.done ? "disabled" : ""}>+</button>
+      </div>`).join("");
+    const hasReps = fields.includes("reps");
+    const rpeOpen = this._ui.rpe === `${ei}:${si}`;
+    const meta = [
+      this._config.show_previous !== false && set.previous ? `Last time ${esc(set.previous)}` : "",
+      set.target ? `Target ${esc(set.target)} reps` : "",
+    ].filter(Boolean).join(" · ");
+    return `
+      <div class="set-row ${set.done ? "done" : ""} ${isCur ? "cur" : ""}" style="--n:${fields.length}">
+        <button class="badge t-${esc(set.type)}" data-act="type" data-ei="${ei}" data-si="${si}" title="Set type: ${esc(set.type)}" ${set.done ? "disabled" : ""}>${esc(badge)}</button>
+        ${inputs}
+        ${hasReps ? `<button class="rpe ${set.rpe != null ? "on" : ""}" data-act="rpe" data-ei="${ei}" data-si="${si}">${set.rpe != null ? esc(set.rpe) : "RPE"}</button>` : `<span></span>`}
+        <button class="check ${set.done ? "on" : ""}" data-act="${set.done ? "undo" : "done"}" data-ei="${ei}" data-si="${si}" aria-label="${set.done ? "Undo set" : "Complete set"}">
+          <ha-icon icon="mdi:check-bold"></ha-icon>
+        </button>
+      </div>
+      ${meta ? `<div class="meta">${meta}</div>` : ""}
+      ${rpeOpen ? `<div class="rpe-pick">${RPE_CHOICES.map((v) => `<button class="chipbtn ${Number(set.rpe) === v ? "on" : ""}" data-act="rpe-set" data-ei="${ei}" data-si="${si}" data-v="${v}">${v}</button>`).join("")}
+        <button class="chipbtn" data-act="rpe-set" data-ei="${ei}" data-si="${si}" data-v="">–</button>
+        ${ex.sets.length > 1 && !set.done ? `<button class="chipbtn danger" data-act="remove" data-ei="${ei}" data-si="${si}">Remove set</button>` : ""}</div>` : ""}`;
+  }
+
+  _footer(s, p) {
+    const cf = this._ui.confirm;
+    if (cf === "finish") {
+      return `
+        <div class="confirm">
+          <div>${s.test_mode ? `Finish the test run? <b>Nothing is sent to Hevy.</b>` : `Send <b>${p.done} completed sets</b> to Hevy? Workouts can only be deleted in the Hevy app.`}</div>
+          <div class="cbtns"><button class="btn ghost" data-act="back">Back</button><button class="btn primary" data-act="finish-yes" ${this._ui.busy ? "disabled" : ""}>${s.test_mode ? "Finish test" : "Send to Hevy"}</button></div>
+        </div>`;
+    }
+    if (cf === "cancel") {
+      return `
+        <div class="confirm danger">
+          <div>Discard this workout? Nothing is sent to Hevy.</div>
+          <div class="cbtns"><button class="btn ghost" data-act="back">Back</button><button class="btn dangerbtn" data-act="cancel-yes">Discard</button></div>
+        </div>`;
+    }
+    return `
+      <div class="foot">
+        <button class="btn ghost" data-act="cancel">Discard</button>
+        <button class="btn primary" data-act="finish" ${p.done ? "" : "disabled"}><ha-icon icon="mdi:flag-checkered"></ha-icon>Finish</button>
+      </div>`;
+  }
+
+  /* ----------------------------------------------------------- events */
+
+  _setFromDom(ei, si) {
+    return this._session?.exercises?.[ei]?.sets?.[si];
+  }
+
+  _step(input, f, dir) {
+    const s = this._session;
+    const ex = s.exercises[Number(input.dataset.ei)];
+    let step = 1;
+    if (f === "weight") step = Number(this._config.weight_step) || (s.weight_unit === "lbs" ? 5 : 2.5);
+    if (f === "duration_seconds") step = 15;
+    if (f === "distance") step = ex.distance_unit === "m" ? 10 : 0.1;
+    const cur = f === "duration_seconds" ? parseDuration(input.value) : parseFloat(String(input.value).replace(",", "."));
+    let next = (isFinite(cur) && cur != null ? cur : 0) + dir * step;
+    next = Math.max(0, Math.round(next * 100) / 100);
+    if (f === "reps" || f === "duration_seconds") next = Math.round(next);
+    input.value = this._fmtField(f, next);
+    this._queue(Number(input.dataset.ei), Number(input.dataset.si), { [f]: next });
+  }
+
+  _bind() {
+    const root = this.shadowRoot;
+    root.querySelectorAll("input[data-f]").forEach((inp) => {
+      inp.addEventListener("focus", () => inp.select());
+      inp.addEventListener("change", () => {
+        const f = inp.dataset.f;
+        const raw = inp.value.trim();
+        let v = null;
+        if (raw !== "") {
+          v = f === "duration_seconds" ? parseDuration(raw) : parseFloat(raw.replace(",", "."));
+          if (!isFinite(v) || v < 0) { inp.value = ""; v = null; }
+          else if (f === "reps") v = Math.round(v);
+        }
+        this._queue(Number(inp.dataset.ei), Number(inp.dataset.si), { [f]: v });
+      });
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") inp.blur(); });
+      inp.addEventListener("blur", () => { if (this._deferred && !this._pending.size) this._update(false); });
+    });
+    root.querySelectorAll("[data-act]").forEach((el) => el.addEventListener("click", (e) => this._act(el, e)));
+  }
+
+  async _act(el, e) {
+    const d = el.dataset;
+    const ei = d.ei != null ? Number(d.ei) : null;
+    const si = d.si != null ? Number(d.si) : null;
+    switch (d.act) {
+      case "toast": this._ui.toast = null; return this._redraw();
+      case "start":
+        this._ui.busy = true; this._redraw();
+        await this._call("start_workout", { routine_id: d.id, test_mode: !!this._config.test_mode });
+        this._ui = { ...this._ui, busy: false, open: null, rpe: null, confirm: null };
+        return this._redraw();
+      case "open":
+        this._ui.open = this._ui.open === ei || (this._ui.open == null && this._session?.current?.[0] === ei) ? -1 : ei;
+        this._ui.rpe = null;
+        return this._redraw();
+      case "step": {
+        const inp = el.parentElement.querySelector("input");
+        return this._step(inp, d.f, Number(d.d));
+      }
+      case "type": {
+        const set = this._setFromDom(ei, si);
+        const next = SET_TYPE_ORDER[(SET_TYPE_ORDER.indexOf(set?.type || "normal") + 1) % SET_TYPE_ORDER.length];
+        await this._flushAll();
+        return this._call("update_set", { exercise: ei, set: si, type: next });
+      }
+      case "rpe":
+        this._ui.rpe = this._ui.rpe === `${ei}:${si}` ? null : `${ei}:${si}`;
+        return this._redraw();
+      case "rpe-set":
+        this._ui.rpe = null;
+        await this._flushAll();
+        await this._call("update_set", { exercise: ei, set: si, rpe: d.v === "" ? null : Number(d.v) });
+        return this._redraw();
+      case "remove":
+        this._ui.rpe = null;
+        await this._flushAll();
+        return this._call("remove_set", { exercise: ei, set: si });
+      case "done":
+        await this._flushAll();
+        this._ui.rpe = null;
+        if (await this._call("complete_set", { exercise: ei, set: si })) {
+          this._ui.open = null; // follow the next set
+          this._redraw();
+        }
+        return;
+      case "undo":
+        return this._call("uncomplete_set", { exercise: ei, set: si });
+      case "add":
+        await this._flushAll();
+        return this._call("add_set", { exercise: ei });
+      case "rest": return this._call("adjust_rest", { seconds: Number(d.d) });
+      case "skip": return this._call("skip_rest");
+      case "finish": case "cancel":
+        await this._flushAll();
+        this._ui.confirm = d.act; return this._redraw();
+      case "back": this._ui.confirm = null; return this._redraw();
+      case "finish-yes":
+        this._ui.busy = true; this._redraw();
+        await this._call("finish_workout");
+        this._ui = { ...this._ui, busy: false, confirm: null, open: null };
+        return this._redraw();
+      case "cancel-yes":
+        await this._call("cancel_workout");
+        this._ui = { ...this._ui, confirm: null, open: null };
+        return this._redraw();
+    }
+  }
+
+  getCardSize() { return 8; }
+
+  static get css() {
+    return `
+      .routines { display: grid; gap: 8px; }
+      .routine {
+        display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 12px 12px 14px; border-radius: 14px;
+        background: var(--hc-surface); box-shadow: inset 0 0 0 1px var(--hc-line); transition: background .15s, box-shadow .15s;
+      }
+      .routine:hover { background: color-mix(in srgb, var(--hc-accent) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hc-accent) 30%, transparent); }
+      .routine:disabled { opacity: .5; cursor: progress; }
+      .r-t { flex: 1; min-width: 0; }
+      .r-n { font-size: 15px; font-weight: 650; }
+      .r-m { font-size: 11px; color: var(--hc-muted); margin-top: 2px; }
+      .play { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: #0b1d1c; background: var(--hc-accent); --mdc-icon-size: 20px; flex-shrink: 0; }
+      .result { display: flex; gap: 10px; align-items: center; padding: 12px; border-radius: 12px; font-size: 13px;
+        color: var(--hc-ready); background: color-mix(in srgb, var(--hc-ready) 11%, transparent); }
+      .result.test { color: var(--hc-recovering); background: color-mix(in srgb, var(--hc-recovering) 11%, transparent); }
+      .result b { color: var(--hc-text); }
+      .result span { color: var(--hc-muted); margin-left: 4px; }
+      .prog { height: 6px; margin: -6px 0 14px; }
+      .rest {
+        display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 16px; margin-bottom: 12px;
+        background: linear-gradient(110deg, color-mix(in srgb, var(--hc-accent) 18%, transparent), color-mix(in srgb, var(--hc-accent) 4%, transparent));
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hc-accent) 30%, transparent);
+      }
+      .rest.over { animation: pulse 1s ease-in-out infinite; }
+      @keyframes pulse { 50% { box-shadow: inset 0 0 0 2px var(--hc-accent); } }
+      .ring { width: 54px; height: 54px; flex-shrink: 0; transform: rotate(-90deg); }
+      .ring circle { fill: none; stroke-width: 3.2; }
+      .ring-bg { stroke: var(--hc-track); }
+      .ring-fg { stroke: var(--hc-accent); stroke-linecap: round; stroke-dasharray: 100; transition: stroke-dashoffset .5s linear; }
+      .rest-t { flex: 1; min-width: 0; }
+      .rest-v { font-size: 28px; font-weight: 750; letter-spacing: -.5px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+      .rest-n { font-size: 11px; color: var(--hc-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .rest-b { display: flex; flex-direction: column; gap: 4px; }
+      .pillbtn { font-size: 12px; font-weight: 650; padding: 5px 10px; border-radius: 999px; background: var(--hc-track); font-variant-numeric: tabular-nums; }
+      .pillbtn.strong { color: #0b1d1c; background: var(--hc-accent); }
+      .exs { display: grid; gap: 8px; }
+      .ex { border-radius: 14px; background: var(--hc-surface); box-shadow: inset 0 0 0 1px var(--hc-line); overflow: hidden; }
+      .ex.is-cur { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hc-accent) 35%, transparent); }
+      .ex.open { padding-bottom: 8px; }
+      .ex-h { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; }
+      .ex-i { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; flex-shrink: 0; font-size: 12px; font-weight: 700;
+        color: var(--hc-muted); background: var(--hc-track); --mdc-icon-size: 16px; }
+      .ex-i.cur { color: var(--hc-accent); background: color-mix(in srgb, var(--hc-accent) 16%, transparent); }
+      .ex-i.ok { color: #0b1d1c; background: var(--hc-accent); }
+      .ex-t { flex: 1; min-width: 0; display: block; }
+      .ex-n { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; font-weight: 600; }
+      .ex-m { display: block; font-size: 11px; color: var(--hc-muted); margin-top: 2px; }
+      .pill { font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 999px; color: var(--hc-muted); background: var(--hc-track); }
+      .pill.ss { color: var(--hc-overdue); background: color-mix(in srgb, var(--hc-overdue) 14%, transparent); }
+      .dots { display: flex; gap: 3px; flex-shrink: 0; }
+      .sd { width: 6px; height: 6px; border-radius: 50%; background: var(--hc-track); }
+      .sd.on { background: var(--hc-accent); }
+      .chev { color: var(--hc-faint); --mdc-icon-size: 20px; flex-shrink: 0; }
+      .notes { margin: -2px 12px 8px; font-size: 12px; color: var(--hc-muted); font-style: italic; }
+      .grid-h, .set-row { display: grid; grid-template-columns: 30px repeat(var(--n), minmax(0, 1fr)) 44px 40px; gap: 6px; align-items: center; padding: 0 10px; }
+      .grid-h { font-size: 10px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--hc-faint); margin-bottom: 4px; }
+      .grid-h span { text-align: center; }
+      .set-row { padding-top: 5px; padding-bottom: 3px; border-radius: 10px; margin: 0 4px; padding-left: 6px; padding-right: 6px; transition: background .2s; }
+      .set-row.cur { background: color-mix(in srgb, var(--hc-accent) 9%, transparent); }
+      .set-row.done { background: color-mix(in srgb, var(--hc-ready) 8%, transparent); }
+      .badge { width: 28px; height: 28px; border-radius: 8px; font-size: 12px; font-weight: 750; background: var(--hc-track); font-variant-numeric: tabular-nums; }
+      .badge.t-warmup { color: var(--hc-recovering); background: color-mix(in srgb, var(--hc-recovering) 15%, transparent); }
+      .badge.t-failure { color: var(--hc-soon); background: color-mix(in srgb, var(--hc-soon) 15%, transparent); }
+      .badge.t-dropset { color: var(--hc-overdue); background: color-mix(in srgb, var(--hc-overdue) 15%, transparent); }
+      .step { display: flex; align-items: center; height: 34px; border-radius: 10px; background: var(--hc-track); min-width: 0; }
+      .step input {
+        flex: 1; min-width: 0; width: 100%; height: 100%; border: 0; background: none; color: var(--hc-text); text-align: center;
+        font: inherit; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 0; outline: none;
+      }
+      .step input:focus { background: color-mix(in srgb, var(--hc-accent) 12%, transparent); border-radius: 6px; }
+      .step input:disabled { color: var(--hc-text); opacity: .85; }
+      .sb { width: 26px; height: 100%; flex-shrink: 0; font-size: 17px; font-weight: 600; color: var(--hc-muted); border-radius: 10px; }
+      .sb:hover:not(:disabled) { color: var(--hc-accent); }
+      .sb:disabled { opacity: 0; pointer-events: none; }
+      .rpe { height: 34px; border-radius: 10px; font-size: 11px; font-weight: 700; color: var(--hc-faint); background: var(--hc-track); }
+      .rpe.on { font-size: 13px; color: var(--hc-almost); background: color-mix(in srgb, var(--hc-almost) 15%, transparent); }
+      .check { width: 38px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--hc-faint);
+        background: var(--hc-track); --mdc-icon-size: 18px; transition: background .2s, color .2s, transform .1s; }
+      .check:active { transform: scale(.94); }
+      .set-row.cur .check { color: var(--hc-accent); box-shadow: inset 0 0 0 1.5px var(--hc-accent); }
+      .check.on { color: #0b1d1c; background: var(--hc-ready); box-shadow: none !important; }
+      .meta { padding: 0 14px 2px 46px; font-size: 10.5px; color: var(--hc-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .rpe-pick { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 14px 4px 46px; }
+      .chipbtn { min-width: 34px; font-size: 12px; font-weight: 650; padding: 6px 9px; border-radius: 999px; background: var(--hc-track); }
+      .chipbtn.on { color: #0b1d1c; background: var(--hc-almost); }
+      .chipbtn.danger { color: var(--hc-soon); margin-left: auto; }
+      .add { display: flex; align-items: center; justify-content: center; gap: 6px; width: calc(100% - 20px); margin: 8px 10px 0; padding: 8px; border-radius: 10px;
+        font-size: 12px; font-weight: 650; color: var(--hc-muted); box-shadow: inset 0 0 0 1px dashed; border: 1px dashed var(--hc-line); --mdc-icon-size: 16px; }
+      .add:hover { color: var(--hc-accent); border-color: color-mix(in srgb, var(--hc-accent) 40%, transparent); }
+      .foot, .cbtns { display: flex; gap: 8px; margin-top: 14px; }
+      .btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; border-radius: 12px;
+        font-size: 14px; font-weight: 700; --mdc-icon-size: 18px; }
+      .btn.primary { flex: 2; color: #0b1d1c; background: var(--hc-accent); }
+      .btn.primary:disabled { opacity: .4; cursor: not-allowed; }
+      .btn.ghost { color: var(--hc-muted); background: var(--hc-track); }
+      .btn.dangerbtn { flex: 2; color: #fff; background: var(--hc-soon); }
+      .confirm { margin-top: 14px; padding: 14px; border-radius: 14px; font-size: 13px; line-height: 1.45;
+        background: color-mix(in srgb, var(--hc-accent) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hc-accent) 28%, transparent); }
+      .confirm.danger { background: color-mix(in srgb, var(--hc-soon) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hc-soon) 28%, transparent); }
+      .confirm .cbtns { margin-top: 10px; }
+      .warn { margin-bottom: 12px; }
+      .toast { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+        font-size: 12px; color: var(--hc-soon); background: color-mix(in srgb, var(--hc-soon) 12%, transparent); cursor: pointer; --mdc-icon-size: 16px; }
+      @container (max-width: 360px) {
+        .grid-h, .set-row { grid-template-columns: 26px repeat(var(--n), minmax(0, 1fr)) 38px 34px; gap: 4px; }
+        .sb { width: 22px; }
+        .check { width: 34px; }
+        .meta, .rpe-pick { padding-left: 38px; }
+        .dots { display: none; }
+      }
+    `;
+  }
+}
+
 /* --------------------------------------------------------------- register */
 
 const CARDS = [
@@ -1446,6 +2011,7 @@ const CARDS = [
   ["hevy-weekly-volume-card", HevyWeeklyVolumeCard, "Hevy Weekly Volume", "Weekly training volume per muscle group, with expandable exercise breakdown."],
   ["hevy-personal-records-card", HevyPersonalRecordsCard, "Hevy Personal Records", "All personal records grouped by muscle, with estimated 1RM and filter chips."],
   ["hevy-activity-card", HevyActivityCard, "Hevy Activity", "Streak, weekly goal, this week's sessions and a training heatmap."],
+  ["hevy-workout-card", HevyWorkoutCard, "Hevy Workout", "Train from your Hevy routines: log sets, reps and RPE with a rest timer, then send the workout to Hevy."],
   ["hevy-last-workout-card", HevyLastWorkoutCard, "Hevy Last Workout", "Your last session with volume, duration, comparison, exercises and what's up next."],
 ];
 

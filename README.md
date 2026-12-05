@@ -3,13 +3,14 @@
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
 [![Validate](https://github.com/poudenes/Hevy-To-HA/actions/workflows/validate.yml/badge.svg)](https://github.com/poudenes/Hevy-To-HA/actions/workflows/validate.yml)
 
-Your complete [Hevy](https://www.hevyapp.com) workout history in Home Assistant, plus five dashboard cards, in one install.
+Your complete [Hevy](https://www.hevyapp.com) workout history in Home Assistant, plus six dashboard cards, in one install.
 
 - **Full history.** On first setup the integration downloads every workout you ever logged. After that it only fetches changes (new, edited and deleted workouts) through the Hevy events API.
 - **Sensors** for your last workout, streaks, weekly volume, muscle recovery, the next routine, body measurements and one sensor per exercise with your all-time PR.
 - **Long-term statistics** (optional) for workouts, volume, duration, sets and body weight, going back to your first workout, ready for statistics graphs and the Energy-style history views.
 - **A calendar** with every workout.
-- **Five Lovelace cards** that load automatically. No button-card, card-mod or separate resource needed.
+- **Live workouts**: train from a dashboard card with sets, reps, RPE and a rest timer, then send the workout to Hevy.
+- **Six Lovelace cards** that load automatically. No button-card, card-mod or separate resource needed.
 
 ![Hevy cards in dark mode](docs/preview-dark.jpg)
 
@@ -40,6 +41,7 @@ This integration replaces both [Hevy Workout Tracker](https://github.com/Displac
 1. If you still have the old integration: setup offers to reuse its API key. Afterwards, remove the **Hevy Workout Tracker** integration and its HACS download. Remove it *before* adding Hevy to HA if you want to avoid entity IDs ending in `_2`.
 2. If you installed **Hevy Cards** as a HACS Dashboard plugin: remove that download and the `/hacsfiles/Hevy-Cards-HA/hevy-cards.js` resource (Settings → Dashboards → ⋮ → Resources). The cards now ship with the integration.
 3. Reload your browser.
+4. Scripts or automations that call the old actions (`hevy.get_workout_history`, `hevy.log_workout`, …) need the new domain: `hevy_to_ha.*`, see [Actions](#actions). The live workout session actions (`start_workout`, `finish_workout`, …) are not included.
 
 ## Entities
 
@@ -80,6 +82,89 @@ With statistics turned on, the integration writes these external statistics, sta
 
 Use them in a **Statistics graph** card, for example with `period: month` and `stat_types: [change]` to see workouts or volume per month.
 
+## Actions
+
+Four actions (services) let scripts, automations and voice assistants read your training data and log workouts. They return their result as response data, so use them with `response_variable` or try them under **Developer tools → Actions**. `config_entry_id` is only needed when more than one Hevy account is set up. Weights and distances use the units configured for the integration.
+
+| Action | What it does |
+| --- | --- |
+| `hevy_to_ha.get_workout_history` | Workouts of the last `days` (default 30, up to 3650) with every exercise and set, plus a summary (count, volume, workout days, averages). Read from the local history, no API call. |
+| `hevy_to_ha.get_exercise_catalog` | The cached exercise catalog including your custom exercises: the exact names and IDs `log_workout` accepts. |
+| `hevy_to_ha.get_routines` | Your saved routines with every set, fetched from Hevy. Their `exercises` can be passed straight to `log_workout`. |
+| `hevy_to_ha.log_workout` | Saves a completed workout to Hevy, then syncs so it shows up in the sensors and cards right away. |
+
+```yaml
+action: hevy_to_ha.get_workout_history
+data:
+  days: 7
+response_variable: history
+```
+
+`log_workout` takes a `title` and a list of `exercises`. Each exercise needs a `name` from the catalog (matched case-insensitively) or an `exercise_template_id`, and at least one set. A set has an optional `type` (`warmup`, `normal`, `failure`, `dropset`) and at least one of `weight`, `reps`, `duration_seconds`, `distance`; `rpe` (6–10) is optional. The time defaults to now; give `start_time`/`end_time` and/or `duration_minutes` to set it. `description`, `routine_id` and `is_private` are optional.
+
+```yaml
+action: hevy_to_ha.log_workout
+data:
+  title: Push day
+  duration_minutes: 60
+  exercises:
+    - name: Bench Press (Barbell)
+      sets:
+        - { type: warmup, weight: 40, reps: 10 }
+        - { weight: 80, reps: 8, rpe: 8 }
+        - { weight: 80, reps: 7 }
+    - name: Running
+      sets:
+        - { distance: 3.2, duration_seconds: 1080 }
+```
+
+The response holds the new `workout_id`. A workout logged by mistake can only be deleted in the Hevy app. If logging fails with a timeout or server error, check the Hevy app before trying again: the workout may have been saved anyway, which is also why the integration never retries it on its own.
+
+## Live workouts
+
+Train straight from Home Assistant, for example on a tablet in your gym: pick a routine on the **Workout** card, log every set with weight, reps and RPE, and a rest timer starts after each set. When you finish, the completed sets are sent to Hevy as one workout and show up in all sensors and cards.
+
+- Sets are prefilled from your routine; empty values come from your previous session, which is also shown under every set ("Last time 60 kg × 8").
+- The rest timer uses the rest time set per exercise in the Hevy routine. Supersets alternate between their exercises and rest after each round.
+- Progress is stored in Home Assistant, so a reload, a restart or switching between phone and tablet loses nothing.
+- **Test mode** (on the card, or `test_mode: true` on `start_workout`) runs through the whole workout but sends nothing to Hevy. Use it to try things out: a real workout can only be deleted in the Hevy app.
+- Hevy does not show a workout from Home Assistant live in the app; it appears there once you finish.
+
+Two extra entities follow the workout:
+
+| Entity | State | Notable attributes |
+| --- | --- | --- |
+| `sensor.hevy_active_workout` | `idle`, `active` or `resting` | `routines`, `progress`, `session` (every exercise and set), `last_result` |
+| `sensor.hevy_rest_timer` | when the current rest ends (timestamp) | `seconds`, `exercise`, `next` |
+
+Events: `hevy_to_ha_workout_started`, `hevy_to_ha_rest_finished` (with `next`) and `hevy_to_ha_workout_finished`. For example, a notification on your phone when the rest is over:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: hevy_to_ha_rest_finished
+actions:
+  - action: notify.mobile_app_my_phone
+    data:
+      title: Rest is over
+      message: "Next: {{ trigger.event.data.next }}"
+```
+
+The card uses these actions, and you can call them yourself too. Exercises and sets are numbered from 0.
+
+| Action | What it does |
+| --- | --- |
+| `hevy_to_ha.start_workout` | Start a routine (`routine_id`, optional `test_mode`, `replace`). |
+| `hevy_to_ha.update_set` | Change `type`, `weight`, `reps`, `duration_seconds`, `distance` or `rpe` of a set. |
+| `hevy_to_ha.complete_set` | Mark a set as done (the current set when `exercise`/`set` are left out) and start the rest timer. |
+| `hevy_to_ha.uncomplete_set` / `select_set` | Undo a completed set / make a set the current one. |
+| `hevy_to_ha.add_set` / `remove_set` | Add a set (copy of the last one) / remove a set. |
+| `hevy_to_ha.adjust_rest` / `skip_rest` | Add or remove `seconds` from the rest timer / end it now. |
+| `hevy_to_ha.finish_workout` | Send the completed sets to Hevy (nothing in test mode) and end the workout. |
+| `hevy_to_ha.cancel_workout` | Discard the workout without sending anything. |
+
+If sending fails, the workout stays open. Finishing again first checks whether Hevy received it anyway, so it is not saved twice.
+
 ## Cards
 
 The cards are registered automatically. Add them through **Add card** (search for "Hevy") or in YAML.
@@ -91,6 +176,7 @@ The cards are registered automatically. Add them through **Add card** (search fo
 | **Personal records** | `custom:hevy-personal-records-card` | every `sensor.hevy_*` exercise sensor with a PR |
 | **Activity** | `custom:hevy-activity-card` | streak, workout counts, worked-out-today and the full workout history |
 | **Last workout** | `custom:hevy-last-workout-card` | `sensor.hevy_last_workout_summary` (+ history and next workout) |
+| **Workout** | `custom:hevy-workout-card` | `sensor.hevy_active_workout` |
 
 
 ### Muscle recovery
@@ -180,6 +266,17 @@ history_entity: sensor.hevy_last_workout_date
 next_entity: sensor.hevy_next_workout
 ```
 
+### Workout
+
+Shows your routines with a play button. During a workout: elapsed time and progress, the rest timer with −15 / +15 / Skip, and every exercise with its sets. Tap − / + or type a value, tap the set number to switch between normal, warm-up (W), failure (F) and drop set (D), tap **RPE** to pick 6–10 (or remove the set), and tap ✓ to complete the set. **Finish** asks for confirmation before anything is sent to Hevy.
+
+```yaml
+type: custom:hevy-workout-card
+test_mode: true         # send nothing to Hevy while you try it out
+show_previous: true     # "Last time …" under every set
+weight_step: 0          # 0 = 2.5 kg / 5 lbs
+```
+
 ## Options for every card
 
 | Option | Default | Description |
@@ -191,7 +288,7 @@ next_entity: sensor.hevy_next_workout
 ## Development
 
 - Integration: [`custom_components/hevy_to_ha`](custom_components/hevy_to_ha). The data processing lives in `processing.py` without Home Assistant imports, so it can be tested on its own.
-- Cards: one plain JavaScript file with no build step, [`custom_components/hevy_to_ha/frontend/hevy-cards.js`](custom_components/hevy_to_ha/frontend/hevy-cards.js). Open [`demo/index.html`](demo/index.html) through a local web server (for example `python3 -m http.server`) to preview all five cards with sample data.
+- Cards: one plain JavaScript file with no build step, [`custom_components/hevy_to_ha/frontend/hevy-cards.js`](custom_components/hevy_to_ha/frontend/hevy-cards.js). Open [`demo/index.html`](demo/index.html) through a local web server (for example `python3 -m http.server`) to preview all six cards with sample data.
 - Tests: `pytest tests` (the Home Assistant tests need `pytest-homeassistant-custom-component`). CI runs HACS validation, hassfest and the full test suite.
 
 ## Credits

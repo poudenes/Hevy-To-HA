@@ -26,6 +26,7 @@
   <hevy-personal-records-card id="prs"></hevy-personal-records-card>
   <hevy-activity-card id="act"></hevy-activity-card>
   <hevy-last-workout-card id="last"></hevy-last-workout-card>
+  <hevy-workout-card id="wk"></hevy-workout-card>
 </div>
 <script>
   // Minimal ha-icon stub using MDI paths for the demo only.
@@ -40,6 +41,15 @@
     "mdi:dumbbell": "M20.57,14.86L22,13.43L20.57,12L17,15.57L8.43,7L12,3.43L10.57,2L9.14,3.43L7.71,2L5.57,4.14L4.14,2.71L2.71,4.14L4.14,5.57L2,7.71L3.43,9.14L2,10.57L3.43,12L7,8.43L15.57,17L12,20.57L13.43,22L14.86,20.57L16.29,22L18.43,19.86L19.86,21.29L21.29,19.86L19.86,18.43L22,16.29L20.57,14.86Z",
     "mdi:calendar-arrow-right": "M23 18L20 15V17H16V19H20V21L23 18M19 3H18V1H16V3H8V1H6V3H5C3.89 3 3 3.9 3 5V19C3 20.11 3.9 21 5 21H14V19H5V8H19V13H21V5C21 3.9 20.1 3 19 3Z",
     "mdi:fire-off": "M19.31 18.9L3.39 3L2.11 4.27L7.08 9.24C6 10.73 5.44 12.62 5.59 14.47C5.65 14.97 5.71 15.47 5.88 15.97C6.02 16.57 6.29 17.17 6.59 17.7C7.67 19.43 9.54 20.67 11.55 20.92C13.69 21.19 15.97 20.8 17.62 19.32C17.76 19.18 17.9 19.04 18.03 18.89L19.73 20.59L21 19.32L19.31 18.9Z",
+    "mdi:weight-lifter": "M7 7H5A2 2 0 0 0 3 9V17H5V13H7V17H9V9A2 2 0 0 0 7 7M7 11H5V9H7M14 7H10V17H12V13H14A2 2 0 0 0 16 11V9A2 2 0 0 0 14 7M14 11H12V9H14M20 9V15H21V17H17V15H18V9H17V7H21V9Z",
+    "mdi:play": "M8,5.14V19.14L19,12.14L8,5.14Z",
+    "mdi:plus": "M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z",
+    "mdi:check": "M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z",
+    "mdi:check-circle": "M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M10 17L5 12L6.41 10.59L10 14.17L17.59 6.58L19 8L10 17Z",
+    "mdi:flag-checkered": "M14.4,6H20V16H13L12.6,14H7V21H5V4H14L14.4,6M14,14H16V12H18V10H16V8H14V10L13,8V6H11V8H9V6H7V8H9V10H7V12H9V10H11V12H13V10L14,12V14M11,10V8H13V10H11M14,10H16V12H14V10Z",
+    "mdi:chevron-up": "M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z",
+    "mdi:close": "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z",
+    "mdi:flask-outline": "M5,19A1,1 0 0,0 6,20H18A1,1 0 0,0 19,19C19,18.79 18.93,18.59 18.82,18.43L13,8.35V4H11V8.35L5.18,18.43C5.07,18.59 5,18.79 5,19M6,22A3,3 0 0,1 3,19C3,18.4 3.18,17.84 3.5,17.37L9,7.81V6A1,1 0 0,1 8,5V4A2,2 0 0,1 10,2H14A2,2 0 0,1 16,4V5A1,1 0 0,1 15,6V7.81L20.5,17.37C20.82,17.84 21,18.4 21,19A3,3 0 0,1 18,22H6Z",
   };
   customElements.define("ha-icon", class extends HTMLElement {
     connectedCallback() {
@@ -131,6 +141,58 @@
   const cards = { rec: {}, vol: {}, prs: {}, act: {}, last: {} };
   for (const [id, cfg] of Object.entries(cards)) { const el = document.getElementById(id); el.setConfig(cfg); el.hass = hass; }
   window.setLayout = () => { const el = document.getElementById("rec"); cards.rec.layout = cards.rec.layout === "grid" ? "list" : "grid"; el.setConfig(cards.rec); };
+
+  // ---- Workout card: a tiny in-browser imitation of the integration's session services.
+  const ROUTINE = { id: "R1", title: "Upper body", exercises: [
+    { title: "Chest Press (Machine)", fields: ["weight", "reps"], rest_seconds: 20, sets: [[20, 12, "warmup"], [55, 12], [55, 12], [55, 10]] },
+    { title: "Lat Pulldown (Cable)", fields: ["weight", "reps"], rest_seconds: 20, sets: [[50, 12], [50, 12], [50, 12]] },
+    { title: "Plank", fields: ["duration_seconds"], rest_seconds: 15, sets: [[null, null, "normal", 60], [null, null, "normal", 60]] },
+  ] };
+  let wk = { state: "idle", attributes: { routines: [{ id: "R1", title: "Upper body", exercises: 3 }, { id: "R2", title: "Lower body", exercises: 5 }, { id: "R3", title: "HA Test", exercises: 2 }], weight_unit: "kg", distance_unit: "km", last_result: null } };
+  const nextOpen = (s, after) => {
+    const order = s.exercises.flatMap((ex, ei) => ex.sets.map((_, si) => [ei, si]));
+    let start = after ? order.findIndex(([a, b]) => a === after[0] && b === after[1]) + 1 : 0;
+    const rot = order.slice(start).concat(order.slice(0, start));
+    return rot.find(([ei, si]) => !s.exercises[ei].sets[si].done) || null;
+  };
+  const publish = () => {
+    const s = wk.attributes.session;
+    if (s) {
+      const all = s.exercises.flatMap((e) => e.sets);
+      wk.attributes.progress = { done: all.filter((x) => x.done).length, total: all.length };
+      s.revision++;
+      wk.state = s.rest ? "resting" : "active";
+    } else { wk.state = "idle"; }
+    wk = { ...wk, attributes: { ...wk.attributes } };
+    hass.states = { ...hass.states, "sensor.hevy_active_workout": wk };
+    document.getElementById("wk").hass = { ...hass };
+  };
+  hass.callService = async (domain, svc, d) => {
+    console.log("service", svc, d);
+    const s = wk.attributes.session;
+    if (svc === "start_workout") {
+      wk.attributes.session = { id: "x", title: ROUTINE.title, started_at: new Date(Date.now() - 754000).toISOString(), test_mode: d.test_mode, revision: 0,
+        weight_unit: "kg", distance_unit: "km", rest: null,
+        exercises: ROUTINE.exercises.map((e) => ({ ...e, sets: e.sets.map(([w, r, t = "normal", dur = null]) => ({ type: t, weight: w, reps: r, duration_seconds: dur, rpe: null, done: false,
+          previous: w ? `${w} kg × ${r}` : dur ? `${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, "0")}` : null, target: r && t !== "warmup" ? "10–12" : null })) })) };
+      const ns = wk.attributes.session; ns.current = nextOpen(ns);
+    } else if (svc === "update_set") { Object.assign(s.exercises[d.exercise].sets[d.set], Object.fromEntries(Object.entries(d).filter(([k]) => !["exercise", "set"].includes(k)))); }
+    else if (svc === "complete_set") {
+      const ex = s.exercises[d.exercise]; ex.sets[d.set].done = true; s.current = nextOpen(s, [d.exercise, d.set]);
+      if (s.current) { const n = s.exercises[s.current[0]];
+        s.rest = { seconds: ex.rest_seconds, ends_at: new Date(Date.now() + ex.rest_seconds * 1000).toISOString(), next: `${n.title} · set ${s.current[1] + 1}` };
+        setTimeout(() => { if (s.rest) { s.rest = null; publish(); } }, ex.rest_seconds * 1000); }
+    } else if (svc === "uncomplete_set") { s.exercises[d.exercise].sets[d.set].done = false; s.current = [d.exercise, d.set]; s.rest = null; }
+    else if (svc === "skip_rest") { s.rest = null; }
+    else if (svc === "adjust_rest") { s.rest.ends_at = new Date(new Date(s.rest.ends_at).getTime() + d.seconds * 1000).toISOString(); s.rest.seconds += d.seconds; }
+    else if (svc === "add_set") { const ex = s.exercises[d.exercise]; ex.sets.push({ ...ex.sets[ex.sets.length - 1], done: false, rpe: null, type: "normal" }); }
+    else if (svc === "remove_set") { s.exercises[d.exercise].sets.splice(d.set, 1); s.current = nextOpen(s); }
+    else if (svc === "finish_workout") { wk.attributes.last_result = { title: s.title, test_mode: s.test_mode, sets: wk.attributes.progress.done, finished_at: new Date().toISOString() }; delete wk.attributes.session; }
+    else if (svc === "cancel_workout") { delete wk.attributes.session; }
+    publish();
+  };
+  hass.states["sensor.hevy_active_workout"] = wk;
+  { const el = document.getElementById("wk"); el.setConfig({ test_mode: true }); el.hass = hass; }
   document.addEventListener("hass-more-info", (e) => console.log("more-info", e.detail.entityId));
 </script>
 </body>

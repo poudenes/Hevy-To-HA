@@ -67,6 +67,8 @@ class HevyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._force_full = False
         self.history_changed = False
         self.last_sync_report: dict[str, Any] = {}
+        # Live workout session; set up in __init__.async_setup_entry.
+        self.session: Any = None
 
     # ----------------------------------------------------------- storage
 
@@ -78,6 +80,31 @@ class HevyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @property
     def body_entries(self) -> list[dict[str, Any]]:
         return self._db.get("body", [])
+
+    @property
+    def routines(self) -> list[dict[str, Any]]:
+        """Cached routines (id, title, exercise names)."""
+        return self._db.get("routines", [])
+
+    @property
+    def templates(self) -> dict[str, dict[str, Any]]:
+        """Cached exercise templates by id."""
+        return self._db.get("templates", {})
+
+    async def async_ensure_templates(self) -> None:
+        """Load the template catalogue now if it was never fetched."""
+        if not self.templates:
+            await self._refresh_templates(force=True)
+
+    def add_workout(self, raw: dict[str, Any]) -> bool:
+        """Store a workout returned by the API right away (e.g. after logging one)."""
+        workout = normalize_workout(raw)
+        if workout is None:
+            return False
+        self._db["workouts"][workout["id"]] = workout
+        self.history_changed = True
+        self._save()
+        return True
 
     async def async_load(self) -> None:
         self._db = await self._store.async_load() or {}
