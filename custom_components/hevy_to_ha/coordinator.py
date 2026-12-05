@@ -94,6 +94,10 @@ class HevyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _save(self) -> None:
         self._store.async_delay_save(lambda: self._db, 5)
 
+    async def async_flush(self) -> None:
+        """Write the history to disk now (on unload and after a full import)."""
+        await self._store.async_save(self._db)
+
     async def async_request_full_resync(self) -> None:
         """Throw away the local history and download everything again."""
         self._force_full = True
@@ -165,6 +169,7 @@ class HevyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if self._force_full or not self._db.get("full_sync"):
                 self._force_full = False
                 await self._full_sync()
+                await self.async_flush()
             else:
                 await self._incremental_sync()
 

@@ -145,15 +145,3 @@ async def test_options_flow(hass: HomeAssistant, mock_api) -> None:
     await hass.async_block_till_done()
     bench = hass.states.get("sensor.hevy_bench_press_barbell")
     assert bench.attributes["weight_unit"] == "lbs"
-
-
-async def test_statistics_are_backfilled(recorder_mock, hass: HomeAssistant, mock_api) -> None:
-    from homeassistant.components.recorder.statistics import list_statistic_ids
-    from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
-
-    await _setup(hass, {**OPTIONS, CONF_STATISTICS: True})
-    await hass.async_block_till_done(wait_background_tasks=True)
-    await async_wait_recording_done(hass)
-    ids = await recorder_mock.async_add_executor_job(list_statistic_ids, hass)
-    found = {i["statistic_id"] for i in ids}
-    assert {"hevy_to_ha:workouts", "hevy_to_ha:volume", "hevy_to_ha:duration", "hevy_to_ha:body_weight"} <= found

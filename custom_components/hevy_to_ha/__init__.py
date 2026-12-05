@@ -67,7 +67,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: HevyConfigEntry) -> bool
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: HevyConfigEntry) -> bool:
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        await entry.runtime_data.async_flush()
+    return unloaded
 
 
 async def _async_reload(hass: HomeAssistant, entry: HevyConfigEntry) -> None:
