@@ -159,3 +159,16 @@ async def test_refresh_routines_picks_up_new_routine(hass: HomeAssistant, entry,
     await hass.async_block_till_done()
     titles = [r["title"] for r in hass.states.get(ACTIVE).attributes["routines"]]
     assert "Brand new" in titles
+
+
+async def test_every_change_publishes_a_new_state(hass: HomeAssistant, entry) -> None:
+    """The session is mutated in place; each change must still reach the frontend as a state change."""
+    await call(hass, "start_workout", {"routine_id": "R_TEST", "test_mode": True})
+    changes = async_capture_events(hass, "state_changed")
+    await call(hass, "update_set", {"exercise": 0, "set": 0, "rpe": 9})
+    await hass.async_block_till_done()
+    active = [e for e in changes if e.data["entity_id"] == ACTIVE]
+    assert active, "no state_changed event for an RPE change"
+    new, old = active[-1].data["new_state"], active[-1].data["old_state"]
+    assert new.attributes["session"]["exercises"][0]["sets"][0]["rpe"] == 9
+    assert old.attributes["session"]["exercises"][0]["sets"][0]["rpe"] is None

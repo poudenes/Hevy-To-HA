@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import date
 import re
@@ -332,12 +333,14 @@ class HevyActiveWorkoutSensor(_HevySessionEntity):
         from .workout_session import progress
 
         manager = self.coordinator.session
-        s = self._session
+        # Deep copies: the session is changed in place, and Home Assistant only publishes a new state
+        # when the attributes differ from the previous state's (which would share the same objects).
+        s = deepcopy(self._session)
         attrs: dict[str, Any] = {
             "routines": manager.routines(),
             "weight_unit": self.coordinator.units.weight_unit,
             "distance_unit": self.coordinator.units.distance_unit,
-            "last_result": manager.last_result,
+            "last_result": deepcopy(manager.last_result),
         }
         if s:
             attrs.update(
