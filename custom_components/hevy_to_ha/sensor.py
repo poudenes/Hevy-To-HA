@@ -170,7 +170,8 @@ class HevySensor(HevyEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return self.entity_description.attrs(self.data) if self.data else {}
+        attrs = self.entity_description.attrs(self.data) if self.data else {}
+        return {**attrs, "hevy_entry": self.coordinator.config_entry.entry_id}
 
 
 # ----------------------------------------------------------------- exercises
@@ -212,6 +213,8 @@ class HevyExerciseSensor(HevyEntity, SensorEntity):
         if not item.get("has_weight"):
             for k in ("weight", "max_weight", "weight_unit"):
                 attrs.pop(k, None)
+        attrs["hevy_entry"] = self.coordinator.config_entry.entry_id  # lets cards keep accounts apart
+        attrs["exercise"] = item.get("display_name") or self._key.title()
         return attrs
 
 
@@ -341,6 +344,7 @@ class HevyActiveWorkoutSensor(_HevySessionEntity):
             "weight_unit": self.coordinator.units.weight_unit,
             "distance_unit": self.coordinator.units.distance_unit,
             "last_result": deepcopy(manager.last_result),
+            "config_entry_id": self.coordinator.config_entry.entry_id,
         }
         if s:
             attrs.update(

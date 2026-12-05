@@ -64,6 +64,16 @@ All entities belong to one device called **Hevy**.
 
 The history is kept in `.storage/hevy_to_ha.<entry_id>`, so a restart does not download it again. If the stored count and Hevy's count drift apart, the integration heals itself with a full resync (at most once a day).
 
+### Several accounts
+
+Add the integration once per Hevy account, for example for your partner. Each account gets its own device, sensors, history and live workout.
+
+1. Add **Hevy to HA** again with the other person's API key.
+2. Rename the new device (for example to *Hevy Partner*) and let Home Assistant rename the entity IDs, so they become `sensor.hevy_partner_…` instead of ending in `_2`.
+3. On their dashboard, point the cards at their sensors: `entity` on the recovery, volume, last workout and workout cards, the `*_entity` options on the activity card, and `account_entity` (any of their Hevy sensors) on the personal records card.
+
+The first account keeps the statistic IDs `hevy_to_ha:workouts` and so on; later accounts get their own, such as `hevy_to_ha:workouts_<account>`. Actions take `config_entry_id` to choose the account; the workout card sends it by itself.
+
 ### Long-term statistics
 
 With statistics turned on, the integration writes these external statistics, starting at your first workout:

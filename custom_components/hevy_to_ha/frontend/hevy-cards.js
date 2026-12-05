@@ -9,7 +9,7 @@
  *   custom:hevy-live-workout-card
  * Bundled with the Hevy to HA integration: https://github.com/poudenes/Hevy-To-HA
  */
-const VERSION = "2.1.3";
+const VERSION = "2.2.0";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -679,6 +679,7 @@ class HevyPersonalRecordsCard extends HevyBaseCard {
         { type: "grid", name: "", schema: [
           { name: "title", selector: { text: {} } },
           { name: "entity_prefix", selector: { text: {} } },
+          { name: "account_entity", selector: { entity: { domain: "sensor" } } },
           { name: "group_by", selector: { select: { mode: "dropdown", options: [
             { value: "muscle", label: "Muscle group" }, { value: "equipment", label: "Equipment" }, { value: "none", label: "No grouping" },
           ] } } },
@@ -700,7 +701,7 @@ class HevyPersonalRecordsCard extends HevyBaseCard {
         { name: "accent_color", selector: { text: {} } },
       ],
       computeLabel: (s) => ({
-        title: "Title", entity_prefix: "Entity prefix", group_by: "Group by", sort: "Sort by",
+        title: "Title", entity_prefix: "Entity prefix", account_entity: "Account (any Hevy sensor of the person, for several accounts)", group_by: "Group by", sort: "Sort by",
         show_header: "Show header", show_filter: "Show filter chips", show_1rm: "Show estimated 1RM",
         show_last_date: "Show last trained", highlight_days: "Highlight PR-level sessions (days)",
         max_items: "Max records (0 = all)", accent_color: "Accent colour (CSS, optional)",
@@ -713,8 +714,11 @@ class HevyPersonalRecordsCard extends HevyBaseCard {
   _entities() {
     const prefix = this._config.entity_prefix || "sensor.hevy_";
     const exclude = new Set(this._config.exclude || []);
+    // With several Hevy accounts, account_entity (any sensor of that account) picks whose records to show.
+    const entry = this._config.account_entity ? this._hass.states[this._config.account_entity]?.attributes.hevy_entry : null;
     return Object.keys(this._hass.states).filter((e) => {
-      if (!e.startsWith(prefix) || exclude.has(e)) return false;
+      if (exclude.has(e)) return false;
+      if (entry ? this._hass.states[e].attributes.hevy_entry !== entry : !e.startsWith(prefix)) return false;
       const a = this._hass.states[e].attributes;
       return a.personal_record_weight != null || a.personal_record_distance != null;
     });
@@ -728,7 +732,7 @@ class HevyPersonalRecordsCard extends HevyBaseCard {
     const hl = Number(this._config.highlight_days) || 0;
     return this._entities().map((eid) => {
       const a = this._hass.states[eid].attributes;
-      const full = String(a.friendly_name || eid).replace(/^hevy\s+/i, "");
+      const full = a.exercise || String(a.friendly_name || eid).replace(/^hevy\s+/i, "");
       const m = full.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
       const name = m ? m[1] : full;
       const equip = m ? m[2] : a.equipment ? titleCase(a.equipment) : "";
@@ -1273,10 +1277,12 @@ class HevyLastWorkoutCard extends HevyBaseCard {
 
   _prMap() {
     const prefix = this._config.entity_prefix || "sensor.hevy_";
+    const entry = this._hass.states[this._config.entity]?.attributes.hevy_entry;
     const map = {};
     for (const [eid, st] of Object.entries(this._hass.states)) {
-      if (!eid.startsWith(prefix) || st.attributes.personal_record_weight == null) continue;
-      const name = String(st.attributes.friendly_name || "").replace(/^hevy\s+/i, "");
+      if (st.attributes.personal_record_weight == null) continue;
+      if (entry ? st.attributes.hevy_entry !== entry : !eid.startsWith(prefix)) continue;
+      const name = st.attributes.exercise || String(st.attributes.friendly_name || "").replace(/^hevy\s+/i, "");
       map[name] = { eid, pr: Number(st.attributes.personal_record_weight), equip: st.attributes.equipment };
     }
     return map;
@@ -1517,8 +1523,9 @@ class HevyWorkoutCard extends HevyBaseCard {
     const states = this._hass?.states || {};
     if (states[this._config.entity]) return states[this._config.entity];
     // Renamed device (e.g. sensor.hevy_workout_active_workout): find the sensor by its attributes.
-    const id = Object.keys(states).find((k) => k.startsWith("sensor.") && k.endsWith("_active_workout") && Array.isArray(states[k].attributes.routines));
-    return id ? states[id] : undefined;
+    // Only when exactly one exists; with several accounts set entity explicitly.
+    const ids = Object.keys(states).filter((k) => k.startsWith("sensor.") && k.endsWith("_active_workout") && Array.isArray(states[k].attributes.routines));
+    return ids.length === 1 ? states[ids[0]] : undefined;
   }
   get _session() { return this._st?.attributes.session || null; }
 
@@ -1544,7 +1551,8 @@ class HevyWorkoutCard extends HevyBaseCard {
 
   async _call(service, data = {}) {
     try {
-      await this._hass.callService("hevy_to_ha", service, data);
+      const entry = this._st?.attributes.config_entry_id;
+      await this._hass.callService("hevy_to_ha", service, entry ? { config_entry_id: entry, ...data } : data);
       return true;
     } catch (err) {
       this._ui.toast = err?.message || String(err);

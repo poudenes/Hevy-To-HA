@@ -6,7 +6,7 @@ from typing import Final
 
 DOMAIN: Final = "hevy_to_ha"
 NAME: Final = "Hevy"
-VERSION: Final = "2.1.3"
+VERSION: Final = "2.2.0"
 
 API_BASE_URL: Final = "https://api.hevyapp.com/v1"
 API_TIMEOUT: Final = 30
@@ -19,6 +19,8 @@ CONF_USE_EXISTING_KEY: Final = "use_existing_key"
 CONF_UNIT_SYSTEM: Final = "unit_system"
 CONF_SCAN_INTERVAL: Final = "scan_interval"
 CONF_STATISTICS: Final = "statistics"
+# Suffix for this account's statistic IDs ("" for the first account, so its IDs never change).
+CONF_STATS_SUFFIX: Final = "statistics_suffix"
 
 UNIT_METRIC: Final = "metric"
 UNIT_IMPERIAL: Final = "imperial"

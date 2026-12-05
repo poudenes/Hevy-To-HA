@@ -19,7 +19,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import CONF_STATS_SUFFIX, DOMAIN
 from .coordinator import HevyCoordinator
 from .processing import parse_dt, workout_duration_minutes, workout_volume_kg
 
@@ -106,7 +106,9 @@ async def async_import_statistics(hass: HomeAssistant, coordinator: HevyCoordina
         ("body_weight", "Hevy body weight", units.weight_unit, True, "mass", sorted(weights, key=lambda r: r["start"])),
     ]
 
-    ids = [f"{DOMAIN}:{key}" for key, *_ in series]
+    suffix = coordinator.config_entry.data.get(CONF_STATS_SUFFIX, "")
+    label = f" ({coordinator.account.get('name') or 'account'})" if suffix else ""
+    ids = [f"{DOMAIN}:{key}{suffix}" for key, *_ in series]
     recorder = get_instance(hass)
     # Clear first so deleted workouts and unit changes do not leave stale rows behind.
     # The recorder queue is FIFO, so the clear runs before the imports below.
@@ -115,7 +117,7 @@ async def async_import_statistics(hass: HomeAssistant, coordinator: HevyCoordina
     for key, name, unit, mean, unit_class, rows in series:
         if not rows:
             continue
-        meta = _metadata(f"{DOMAIN}:{key}", name, unit, mean=mean, unit_class=unit_class)
+        meta = _metadata(f"{DOMAIN}:{key}{suffix}", name + label, unit, mean=mean, unit_class=unit_class)
         try:
             async_add_external_statistics(hass, meta, rows)
         except Exception:  # noqa: BLE001 - never let statistics break the integration

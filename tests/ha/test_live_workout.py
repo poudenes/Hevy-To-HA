@@ -172,3 +172,28 @@ async def test_every_change_publishes_a_new_state(hass: HomeAssistant, entry) ->
     new, old = active[-1].data["new_state"], active[-1].data["old_state"]
     assert new.attributes["session"]["exercises"][0]["sets"][0]["rpe"] == 9
     assert old.attributes["session"]["exercises"][0]["sets"][0]["rpe"] is None
+
+
+async def test_two_accounts_keep_statistics_and_actions_apart(hass: HomeAssistant, entry, mock_api) -> None:
+    from custom_components.hevy_to_ha.const import CONF_STATS_SUFFIX
+
+    assert entry.data[CONF_STATS_SUFFIX] == ""  # first account keeps the original statistic IDs
+    second = MockConfigEntry(
+        domain=DOMAIN, data={CONF_API_KEY: "key2"}, unique_id="partner-9",
+        options={CONF_UNIT_SYSTEM: "metric", CONF_SCAN_INTERVAL: 15, CONF_STATISTICS: False},
+    )
+    second.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(second.entry_id)
+    await hass.async_block_till_done()
+    assert second.data[CONF_STATS_SUFFIX] == "_partner_9"
+
+    first_active = hass.states.get(ACTIVE)
+    assert first_active.attributes["config_entry_id"] == entry.entry_id
+    assert hass.states.get("sensor.hevy_bench_press_barbell").attributes["hevy_entry"] == entry.entry_id
+
+    # Without an account the actions are ambiguous; with config_entry_id they work per account.
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "start_workout", {"routine_id": "R_TEST", "test_mode": True})
+    await call(hass, "start_workout", {"config_entry_id": second.entry_id, "routine_id": "R_TEST", "test_mode": True})
+    assert hass.states.get(ACTIVE).state == "idle"  # the first account is untouched
+    assert second.runtime_data.session.session is not None

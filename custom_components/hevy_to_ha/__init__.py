@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 from homeassistant.components.frontend import add_extra_js_url
@@ -15,7 +16,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .api import HevyApiClient
-from .const import CONF_API_KEY, DOMAIN, FRONTEND_CARDS_FILE, FRONTEND_URL_BASE, VERSION
+from .const import CONF_API_KEY, CONF_STATS_SUFFIX, DOMAIN, FRONTEND_CARDS_FILE, FRONTEND_URL_BASE, VERSION
 from .coordinator import HevyCoordinator
 from .services import async_setup_services
 from .session import WorkoutSessionManager
@@ -44,6 +45,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: HevyConfigEntry) -> bool:
+    if CONF_STATS_SUFFIX not in entry.data:
+        taken = {e.data.get(CONF_STATS_SUFFIX) for e in hass.config_entries.async_entries(DOMAIN) if e.entry_id != entry.entry_id}
+        suffix = "" if "" not in taken else "_" + re.sub(r"[^a-z0-9]+", "_", str(entry.unique_id or entry.entry_id).lower())[:12].strip("_")
+        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_STATS_SUFFIX: suffix})
     client = HevyApiClient(entry.data[CONF_API_KEY], async_get_clientsession(hass))
     coordinator = HevyCoordinator(hass, entry, client)
     await coordinator.async_load()
