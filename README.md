@@ -34,15 +34,6 @@ The setup shows your account name and how many workouts it will import, then ask
 
 Copy `custom_components/hevy_to_ha` to `<config>/custom_components/hevy_to_ha`, restart Home Assistant and add the integration as above.
 
-## Moving from Hevy Workout Tracker or Hevy Cards
-
-This integration replaces both [Hevy Workout Tracker](https://github.com/DisplacedForest/ha-hevy-tracker) and the earlier **Hevy Cards** dashboard plugin. Entity IDs are the same (`sensor.hevy_*`), so your dashboards and automations keep working.
-
-1. If you still have the old integration: setup offers to reuse its API key. Afterwards, remove the **Hevy Workout Tracker** integration and its HACS download. Remove it *before* adding Hevy to HA if you want to avoid entity IDs ending in `_2`.
-2. If you installed **Hevy Cards** as a HACS Dashboard plugin: remove that download and the `/hacsfiles/Hevy-Cards-HA/hevy-cards.js` resource (Settings → Dashboards → ⋮ → Resources). The cards now ship with the integration.
-3. Reload your browser.
-4. Scripts or automations that call the old actions (`hevy.get_workout_history`, `hevy.log_workout`, …) need the new domain: `hevy_to_ha.*`, see [Actions](#actions). The live workout session actions (`start_workout`, `finish_workout`, …) are not included.
-
 ## Entities
 
 All entities belong to one device called **Hevy**.
