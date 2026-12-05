@@ -1,0 +1,20 @@
+{
+  "domain": "hevy_to_ha",
+  "name": "Hevy to HA",
+  "after_dependencies": [
+    "frontend",
+    "http",
+    "recorder"
+  ],
+  "codeowners": [
+    "@poudenes"
+  ],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/poudenes/Hevy-To-HA",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/poudenes/Hevy-To-HA/issues",
+  "requirements": [],
+  "version": "2.0.0"
+}

@@ -1,0 +1,62 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect your Hevy account",
+        "description": "Enter your Hevy API key. You find it in the Hevy app or website under Settings → Developer (requires Hevy Pro): {api_url}{legacy}",
+        "data": {
+          "api_key": "API key",
+          "use_existing_key": "Use the API key of the existing Hevy Workout Tracker integration"
+        },
+        "data_description": {
+          "api_key": "Leave empty to reuse the existing key."
+        }
+      },
+      "history": {
+        "title": "Import your training history",
+        "description": "Connected to **{name}**: Hevy reports **{count} workouts**.\n\nAll of them will be downloaded once and stored in Home Assistant, after which only new or changed workouts are fetched. The cards (activity heatmap, records, last workout) then show your complete history.\n\nWith long-term statistics enabled, workouts, volume, training time, sets and body weight are also written to Home Assistant's statistics with their original dates, so you can graph them for any period.{legacy_warning}",
+        "data": {
+          "unit_system": "Units",
+          "scan_interval": "Check for new workouts every",
+          "statistics": "Create long-term statistics from the full history"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Hevy API key rejected",
+        "description": "Hevy no longer accepts the stored API key. Enter a new one.",
+        "data": {
+          "api_key": "API key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Hevy rejected this API key.",
+      "cannot_connect": "Could not reach the Hevy API. Try again later.",
+      "api_key_required": "Enter an API key or choose to reuse the existing one."
+    },
+    "abort": {
+      "already_configured": "This Hevy account is already set up.",
+      "reauth_successful": "API key updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Hevy to HA options",
+        "data": {
+          "unit_system": "Units",
+          "scan_interval": "Check for new workouts every",
+          "statistics": "Create long-term statistics from the full history"
+        }
+      }
+    }
+  },
+  "selector": {
+    "unit_system": {
+      "options": {
+        "metric": "Metric (kg, km)",
+        "imperial": "Imperial (lbs, mi)"
+      }
+    }
+  }
+}

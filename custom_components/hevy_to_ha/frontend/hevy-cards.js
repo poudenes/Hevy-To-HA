@@ -6,9 +6,9 @@
  *   custom:hevy-personal-records-card
  *   custom:hevy-activity-card
  *   custom:hevy-last-workout-card
- * https://github.com/poudenes/Hevy-Cards-HA
+ * Bundled with the Hevy to HA integration: https://github.com/poudenes/Hevy-To-HA
  */
-const VERSION = "1.1.2";
+const VERSION = "2.0.0";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -947,7 +947,7 @@ class HevyActivityCard extends HevyBaseCard {
         { type: "grid", name: "", schema: [
           { name: "title", selector: { text: {} } },
           { name: "weekly_goal", selector: { number: { min: 0, max: 14, mode: "box" } } },
-          { name: "weeks", selector: { number: { min: 4, max: 26, mode: "box" } } },
+          { name: "weeks", selector: { number: { min: 4, max: 104, mode: "box" } } },
           { name: "first_day", selector: { select: { mode: "dropdown", options: [
             { value: "monday", label: "Monday" }, { value: "sunday", label: "Sunday" },
           ] } } },
@@ -991,9 +991,11 @@ class HevyActivityCard extends HevyBaseCard {
 
   _history() {
     const h = this._st("history_entity");
-    const dates = new Set(h?.attributes.workout_dates || []);
+    const list = h?.attributes.workout_dates || [];
+    const dates = new Set(list);
     const summaries = h?.attributes.workout_summaries || {};
-    return { dates, summaries };
+    const first = h?.attributes.first_workout_date ? dkey(new Date(h.attributes.first_workout_date)) : list.length ? [...list].sort()[0] : null;
+    return { dates, summaries, first };
   }
 
   _weekStart(d) {
@@ -1022,7 +1024,7 @@ class HevyActivityCard extends HevyBaseCard {
     const total = parseInt(this._st("total_entity")?.state, 10) || 0;
     const todaySt = this._st("today_entity");
     const today = isOn(todaySt);
-    const { dates, summaries } = this._history();
+    const { dates, summaries, first } = this._history();
     const weekStreak = this._weekStreak(dates);
     const goal = Number(c.weekly_goal) || 0;
 
@@ -1050,7 +1052,7 @@ class HevyActivityCard extends HevyBaseCard {
 
     return `${this._header("mdi:fire", c.title, subtitle, today ? "Done ✓" : "")}${hero}
       ${c.show_week !== false ? this._week(dates, summaries) : ""}
-      ${c.show_heatmap !== false && dates.size ? this._heatmap(dates, summaries) : ""}`;
+      ${c.show_heatmap !== false && dates.size ? this._heatmap(dates, summaries, first) : ""}`;
   }
 
   _goalRing(weekly, goal) {
@@ -1091,10 +1093,10 @@ class HevyActivityCard extends HevyBaseCard {
       }).join("")}</div>`;
   }
 
-  _heatmap(dates, summaries) {
+  _heatmap(dates, summaries, first) {
     // Days flow left to right like the "This week" strip: each row holds two weeks (Mon–Sun, Mon–Sun),
     // oldest at the top, the current week at the bottom right.
-    let weeks = Math.max(4, Math.min(26, Number(this._config.weeks) || 16));
+    let weeks = Math.max(4, Math.min(104, Number(this._config.weeks) || 16));
     if (weeks % 2) weeks++;
     const todayKey = dkey(new Date());
     const thisWeek = this._weekStart(new Date());
@@ -1105,6 +1107,7 @@ class HevyActivityCard extends HevyBaseCard {
     const cell = (day) => {
       const k = dkey(day);
       if (k > todayKey) return `<i class="c future"></i>`;
+      if (first && k < first) return `<i class="c none" title="${esc(k)} · no data"></i>`;
       const today = k === todayKey ? " today" : "";
       if (!dates.has(k)) return `<i class="c${today}" title="${esc(k)}"></i>`;
       count++;
@@ -1192,6 +1195,7 @@ class HevyActivityCard extends HevyBaseCard {
       .c.today { box-shadow: inset 0 0 0 1.5px var(--hc-accent); }
       .c { display: block; aspect-ratio: 1; border-radius: 4px; background: var(--hc-track); }
       .c.future { background: transparent; }
+      .c.none { background: transparent; box-shadow: inset 0 0 0 1px var(--hc-line); }
       .c.l1 { background: color-mix(in srgb, var(--hc-accent) 35%, transparent); }
       .c.l2 { background: color-mix(in srgb, var(--hc-accent) 55%, transparent); }
       .c.l3 { background: color-mix(in srgb, var(--hc-accent) 78%, transparent); }
@@ -1449,7 +1453,7 @@ window.customCards = window.customCards || [];
 for (const [tag, cls, name, description] of CARDS) {
   if (!customElements.get(tag)) customElements.define(tag, cls);
   if (!window.customCards.some((c) => c.type === tag)) {
-    window.customCards.push({ type: tag, name, description, preview: true, documentationURL: "https://github.com/poudenes/Hevy-Cards-HA" });
+    window.customCards.push({ type: tag, name, description, preview: true, documentationURL: "https://github.com/poudenes/Hevy-To-HA" });
   }
 }
 

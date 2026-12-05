@@ -12,14 +12,33 @@ jobs:
     steps:
       - uses: hacs/action@main
         with:
-          category: plugin
+          category: integration
+          ignore: brands
 
-  syntax:
-    name: JS syntax check
+  hassfest:
+    name: Hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: home-assistant/actions/hassfest@master
+
+  tests:
+    name: Tests (Home Assistant)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install pytest-homeassistant-custom-component
+      - run: pytest -q
+
+  cards:
+    name: Cards syntax check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - run: node --check dist/hevy-cards.js
+      - run: node --check custom_components/hevy_to_ha/frontend/hevy-cards.js
