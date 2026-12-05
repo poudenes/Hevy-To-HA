@@ -50,7 +50,7 @@
   });
   customElements.define("ha-card", class extends HTMLElement {});
 </script>
-<script src="../dist/hevy-cards.js"></script>
+<script src="../custom_components/hevy_to_ha/frontend/hevy-cards.js"></script>
 <script>
   const iso = (d) => new Date(Date.now() - d * 86400000).toISOString();
   const pr = (id, name, group, equip, w, cur, last) => [`sensor.hevy_${id}`, { state: `${w} kg × 12`, last_updated: "x", attributes: {
