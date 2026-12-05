@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hevy Cards demo</title>
+<style>
+  :root { --primary-text-color: #F8F9FA; --secondary-text-color: #ADB5BD; --card-background-color: #1c1f23; color-scheme: dark; }
+  body { margin: 0; padding: 24px 16px; background: #111315; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--primary-text-color); }
+  body.light { --primary-text-color: #1f2328; --secondary-text-color: #5c6670; --card-background-color: #fff; background: #f1f3f5; color-scheme: light; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; max-width: 1240px; margin: 0 auto; }
+  .bar { max-width: 1240px; margin: 0 auto 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .bar button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #444; background: transparent; color: inherit; cursor: pointer; }
+  ha-card { display: block; background: var(--card-background-color); border-radius: 16px; border: 1px solid color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
+  ha-icon { display: inline-block; width: var(--mdc-icon-size, 24px); height: var(--mdc-icon-size, 24px); }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="document.body.classList.toggle('light')">Toggle light/dark</button>
+  <button onclick="setLayout()">Toggle recovery layout</button>
+</div>
+<div class="grid">
+  <hevy-muscle-recovery-card id="rec"></hevy-muscle-recovery-card>
+  <hevy-weekly-volume-card id="vol"></hevy-weekly-volume-card>
+  <hevy-personal-records-card id="prs"></hevy-personal-records-card>
+</div>
+<script>
+  // Minimal ha-icon stub using MDI paths for the demo only.
+  const P = {
+    "mdi:arm-flex": "M7,20.5C5,20.5 3,19 3,16.5C3,14 5,12 7,12C9,12 11,13 13,13C16,13 17,10 17,8C17,6 18,5 20,5C21,5 22,6 21,7L20,10C19,13 18,17 14,19C12,20 9.5,20.5 7,20.5Z",
+    "mdi:chart-bar": "M22,21H2V3H4V19H6V10H10V19H12V6H16V19H18V14H22V21Z",
+    "mdi:trophy": "M18 2C17.1 2 16 3 16 4H8C8 3 6.9 2 6 2H2V11C2 12 3 13 4 13H6.2C6.6 15 7.9 16.7 11 17V19.08C8 19.54 8 22 8 22H16C16 22 16 19.54 13 19.08V17C16.1 16.7 17.4 15 17.8 13H20C21 13 22 12 22 11V2H18M6 11H4V4H6V11M20 11H18V4H20V11Z",
+    "mdi:fire": "M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.67 10.96 20.92C13.1 21.19 15.39 20.8 17.03 19.32C18.86 17.66 19.5 15 18.56 12.72L18.43 12.46C18.22 12 17.66 11.2 17.66 11.2Z",
+    "mdi:chevron-down": "M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z",
+  };
+  customElements.define("ha-icon", class extends HTMLElement {
+    connectedCallback() {
+      const d = P[this.getAttribute("icon")] || "";
+      Object.assign(this.style, { display: "inline-flex", width: "var(--mdc-icon-size, 24px)", height: "var(--mdc-icon-size, 24px)" });
+      this.innerHTML = `<svg viewBox="0 0 24 24" width="100%" height="100%" fill="currentColor"><path d="${d}"/></svg>`;
+    }
+  });
+  customElements.define("ha-card", class extends HTMLElement {});
+</script>
+<script src="../dist/hevy-cards.js"></script>
+<script>
+  const iso = (d) => new Date(Date.now() - d * 86400000).toISOString();
+  const pr = (id, name, group, equip, w, cur, last) => [`sensor.hevy_${id}`, { state: `${w} kg × 12`, last_updated: "x", attributes: {
+    friendly_name: `Hevy ${name}`, muscle_group: group, equipment: equip, personal_record_weight: w, personal_record_reps: 12,
+    weight: cur, weight_unit: "kg", last_workout_date: iso(last), total_sets: 3 } }];
+  const states = Object.fromEntries([
+    ["sensor.hevy_muscle_group_summary", { state: "chest, shoulders, lats, biceps, triceps", last_updated: "x", attributes: {
+      friendly_name: "Hevy Muscle group summary", last_workout_date: iso(2),
+      last_workout_primary_groups: ["chest", "shoulders", "lats", "biceps", "triceps"],
+      days_since_last: { abductors: 3, biceps: 2, calves: 3, chest: 2, forearms: 2, glutes: 3, hamstrings: 3, lats: 2, lower_back: 3, quadriceps: 3, shoulders: 2, traps: 6, triceps: 1, upper_back: 0, abdominals: 4 },
+      muscles_due: ["abductors", "calves", "glutes", "hamstrings", "lower_back", "quadriceps", "traps", "abdominals"] } }],
+    ["sensor.hevy_weekly_muscle_volume", { state: "47929.0", last_updated: "x", attributes: {
+      friendly_name: "Hevy Weekly muscle volume", period_start: iso(7), period_end: iso(0), total_sets: 78, total_workouts: 4,
+      muscle_groups: { abductors: 7560.0, biceps: 1940.5, calves: 6840.0, chest: 8265.5, glutes: 3600.0, hamstrings: 5580.0, lats: 4760.0, lower_back: 5400.0, quadriceps: 1152.0, shoulders: 648.0, triceps: 2183.0 },
+      exercise_breakdown: {
+        abductors: [{ exercise: "Hip Abduction (Machine)", sets: 6, volume: 7560.0 }],
+        biceps: [{ exercise: "Hammer Curl (Cable)", sets: 6, volume: 1940.5 }],
+        calves: [{ exercise: "Calf Extension (Machine)", sets: 6, volume: 6840.0 }],
+        chest: [{ exercise: "Chest Press (Machine)", sets: 6, volume: 3650.0 }, { exercise: "Incline Bench Press (Dumbbell)", sets: 6, volume: 1008.0 }, { exercise: "Butterfly (Pec Deck)", sets: 6, volume: 3607.5 }],
+        glutes: [{ exercise: "Deadlift (Barbell)", sets: 6, volume: 3600.0 }],
+        hamstrings: [{ exercise: "Seated Leg Curl (Machine)", sets: 6, volume: 5580.0 }],
+        lats: [{ exercise: "Lat Pulldown (Cable)", sets: 6, volume: 4760.0 }],
+        lower_back: [{ exercise: "Back Extension (Machine)", sets: 6, volume: 5400.0 }],
+        quadriceps: [{ exercise: "Reverse Lunge (Dumbbell)", sets: 6, volume: 1152.0 }],
+        shoulders: [{ exercise: "Lateral Raise (Dumbbell)", sets: 6, volume: 648.0 }],
+        triceps: [{ exercise: "Triceps Rope Pushdown", sets: 6, volume: 2183.0 }] } } }],
+    pr("chest_press_machine", "Chest Press (Machine)", "chest", "machine", 55, 50, 2),
+    pr("incline_bench_press_dumbbell", "Incline Bench Press (Dumbbell)", "chest", "dumbbell", 14, 14, 2),
+    pr("butterfly_pec_deck", "Butterfly (Pec Deck)", "chest", "machine", 52.5, 47.5, 2),
+    pr("lateral_raise_dumbbell", "Lateral Raise (Dumbbell)", "shoulders", "dumbbell", 9, 9, 2),
+    pr("lat_pulldown_cable", "Lat Pulldown (Cable)", "lats", "machine", 73.5, 63, 2),
+    pr("hammer_curl_cable", "Hammer Curl (Cable)", "biceps", "machine", 27.5, 26.5, 2),
+    pr("triceps_rope_pushdown", "Triceps Rope Pushdown", "triceps", "machine", 34, 29, 2),
+    pr("deadlift_barbell", "Deadlift (Barbell)", "glutes", "barbell", 50, 50, 3),
+    pr("reverse_lunge_dumbbell", "Reverse Lunge (Dumbbell)", "quadriceps", "dumbbell", 16, 16, 3),
+    pr("seated_leg_curl_machine", "Seated Leg Curl (Machine)", "hamstrings", "machine", 77.5, 77.5, 3),
+    pr("hip_abduction_machine", "Hip Abduction (Machine)", "abductors", "machine", 105, 105, 3),
+    pr("back_extension_machine", "Back Extension (Machine)", "lower_back", "machine", 75, 75, 3),
+    pr("calf_extension_machine", "Calf Extension (Machine)", "calves", "machine", 95, 95, 3),
+  ]);
+  const hass = { states, locale: { language: "nl" }, language: "nl" };
+  const cards = { rec: {}, vol: {}, prs: {} };
+  for (const [id, cfg] of Object.entries(cards)) { const el = document.getElementById(id); el.setConfig(cfg); el.hass = hass; }
+  window.setLayout = () => { const el = document.getElementById("rec"); cards.rec.layout = cards.rec.layout === "grid" ? "list" : "grid"; el.setConfig(cards.rec); };
+  document.addEventListener("hass-more-info", (e) => console.log("more-info", e.detail.entityId));
+</script>
+</body>
+</html>
