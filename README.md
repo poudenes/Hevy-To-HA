@@ -3,7 +3,7 @@
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
 [![Validate](https://github.com/poudenes/Hevy-Cards-HA/actions/workflows/validate.yml/badge.svg)](https://github.com/poudenes/Hevy-Cards-HA/actions/workflows/validate.yml)
 
-Three Lovelace cards for the [Hevy Tracker integration](https://github.com/DisplacedForest/ha-hevy-tracker).
+Five Lovelace cards for the [Hevy Tracker integration](https://github.com/DisplacedForest/ha-hevy-tracker).
 They need no other dependencies (no button-card, no card-mod), follow your Home Assistant theme in light and dark mode, and have a visual editor.
 
 | Card | Type | Data source |
@@ -11,6 +11,8 @@ They need no other dependencies (no button-card, no card-mod), follow your Home 
 | **Muscle recovery** | `custom:hevy-muscle-recovery-card` | `sensor.hevy_muscle_group_summary` |
 | **Weekly volume** | `custom:hevy-weekly-volume-card` | `sensor.hevy_weekly_muscle_volume` |
 | **Personal records** | `custom:hevy-personal-records-card` | every `sensor.hevy_*` exercise sensor with a PR |
+| **Activity** | `custom:hevy-activity-card` | streak, workout counts, worked-out-today and workout history |
+| **Last workout** | `custom:hevy-last-workout-card` | `sensor.hevy_last_workout_summary` (+ history and next workout) |
 
 ![Hevy Cards in dark mode](docs/preview-dark.jpg)
 
@@ -84,6 +86,40 @@ exclude:
   - sensor.hevy_some_exercise
 ```
 
+### Activity
+
+Your day streak (with a flame that lights up while it is active), a weekly goal ring, stat tiles for the last 7 days, week streak and total workouts, a Mon–Sun strip of this week, and a heatmap of the last weeks coloured by training volume. The week streak and heatmap come from the `workout_dates` and `workout_summaries` attributes of `sensor.hevy_last_workout_date`.
+
+```yaml
+type: custom:hevy-activity-card
+weekly_goal: 4          # 0 = hide the goal ring
+weeks: 16               # heatmap width, 4–26
+first_day: monday       # monday | sunday
+show_week: true
+show_heatmap: true
+# Entities (defaults shown; only change them if yours differ)
+streak_entity: sensor.hevy_current_streak
+weekly_entity: sensor.hevy_weekly_workout_count
+total_entity: sensor.hevy_workout_count
+today_entity: sensor.hevy_worked_out_today   # binary_sensor.* is found automatically
+history_entity: sensor.hevy_last_workout_date
+```
+
+### Last workout
+
+The name of your last workout, when it was (date, time and how long ago), volume and duration compared with your previous session of the same workout, and stat tiles for exercises, sets and reps. Below that comes every exercise with a small bar per set and the best set, plus a 🏆 PR badge when that set matched your personal record. An **Up next** footer shows the next routine from `sensor.hevy_next_workout`.
+
+```yaml
+type: custom:hevy-last-workout-card
+entity: sensor.hevy_last_workout_summary
+show_compare: true
+show_exercises: true
+show_sets: true
+show_next: true
+history_entity: sensor.hevy_last_workout_date
+next_entity: sensor.hevy_next_workout
+```
+
 ## Options for every card
 
 | Option | Default | Description |
@@ -95,7 +131,7 @@ exclude:
 ## Development
 
 The cards are one plain JavaScript file with no build step: [`dist/hevy-cards.js`](dist/hevy-cards.js).
-Open [`demo/index.html`](demo/index.html) through a local web server (for example `python3 -m http.server`) to preview all three cards with sample data, in light and dark mode.
+Open [`demo/index.html`](demo/index.html) through a local web server (for example `python3 -m http.server`) to preview all five cards with sample data, in light and dark mode.
 
 ## License
 

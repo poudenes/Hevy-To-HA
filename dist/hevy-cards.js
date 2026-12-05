@@ -4,9 +4,11 @@
  *   custom:hevy-muscle-recovery-card
  *   custom:hevy-weekly-volume-card
  *   custom:hevy-personal-records-card
+ *   custom:hevy-activity-card
+ *   custom:hevy-last-workout-card
  * https://github.com/poudenes/Hevy-Cards-HA
  */
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -85,7 +87,7 @@ const BASE_CSS = `
     container-type: inline-size;
     color: var(--hc-text);
     background-image:
-      radial-gradient(120% 70% at 100% 0%, color-mix(in srgb, var(--hc-accent) 13%, transparent), transparent 62%);
+      radial-gradient(560px 340px at 100% 0%, color-mix(in srgb, var(--hc-accent) 14%, transparent), transparent 70%);
   }
   .head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
   .head-icon {
@@ -329,12 +331,19 @@ class HevyMuscleRecoveryCard extends HevyBaseCard {
 
     return `
       ${this._header("mdi:arm-flex", c.title, subtitle, `${(a.muscles_due || []).length} due`)}
-      ${c.show_summary !== false ? this._summary(ready, total, counts) : ""}
-      ${c.show_suggestions !== false ? this._suggestions(muscles) : ""}
+      ${this._summary(ready, total, counts, muscles)}
       ${c.layout === "grid" ? this._grid(muscles) : this._list(muscles)}`;
   }
 
-  _summary(ready, total, counts) {
+  _summary(ready, total, counts, muscles) {
+    const c = this._config;
+    const ring = c.show_summary !== false ? this._ring(ready, total, counts) : "";
+    const next = c.show_suggestions !== false ? this._suggestions(muscles) : "";
+    if (!ring && !next) return "";
+    return `<div class="summary">${ring}${next}</div>`;
+  }
+
+  _ring(ready, total, counts) {
     const r = 42, circ = 2 * Math.PI * r;
     // Ring built from category segments, in order of "readiness".
     let offset = 0;
@@ -350,12 +359,8 @@ class HevyMuscleRecoveryCard extends HevyBaseCard {
       return s;
     }).join("");
 
-    const legend = RECOVERY_CATS.filter((k) => counts[k.key]).map((k) => `
-      <div class="lg" style="--c:${k.color}"><span class="dot"></span><span class="lg-l">${k.label}</span><b>${counts[k.key]}</b></div>`).join("");
-
     return `
-      <div class="summary">
-        <div class="ring">
+        <div class="ring clickable" tabindex="0" title="Muscle group summary">
           <svg viewBox="0 0 100 100" aria-hidden="true">
             <circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--hc-track)" stroke-width="9"/>
             ${segs}
@@ -364,9 +369,7 @@ class HevyMuscleRecoveryCard extends HevyBaseCard {
             <div class="ring-v"><span data-count="${ready}" data-locale="${esc(this._locale || "")}">0</span><span class="of">/${total}</span></div>
             <div class="ring-l">ready</div>
           </div>
-        </div>
-        <div class="legend">${legend}</div>
-      </div>`;
+        </div>`;
   }
 
   _suggestions(muscles) {
@@ -417,36 +420,39 @@ class HevyMuscleRecoveryCard extends HevyBaseCard {
   }
 
   _bind() {
-    this.shadowRoot.querySelector(".summary")?.addEventListener("click", () => fireMoreInfo(this, this._config.entity));
+    const ring = this.shadowRoot.querySelector(".ring");
+    if (!ring) return;
+    const open = () => fireMoreInfo(this, this._config.entity);
+    ring.addEventListener("click", open);
+    ring.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
   }
 
   static get css() {
     return `
-      .summary { display: flex; align-items: center; gap: 20px; padding: 14px; border-radius: 16px; background: var(--hc-surface); box-shadow: inset 0 0 0 1px var(--hc-line); cursor: pointer; }
-      .ring { position: relative; width: 112px; height: 112px; flex-shrink: 0; }
+      .summary { display: flex; align-items: center; gap: 18px; margin-bottom: 4px; }
+      .ring { position: relative; width: 84px; height: 84px; flex-shrink: 0; border-radius: 50%; }
       .ring svg { width: 100%; height: 100%; overflow: visible; }
       .ring .seg { filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor 0%, transparent)); }
       .animate .ring .seg { animation: draw 1s cubic-bezier(.2,.8,.2,1) both; }
       @keyframes draw { from { stroke-dasharray: 0 999; } }
       .ring-c { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
-      .ring-v { font-size: 28px; font-weight: 750; letter-spacing: -1px; line-height: 1; font-variant-numeric: tabular-nums; }
-      .ring-v .of { font-size: 14px; font-weight: 600; color: var(--hc-muted); letter-spacing: 0; }
-      .ring-l { font-size: 11px; color: var(--hc-muted); text-transform: uppercase; letter-spacing: .6px; margin-top: 3px; }
-      .legend { flex: 1; display: grid; gap: 6px; min-width: 0; }
-      .lg { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-      .lg .dot { box-shadow: none; }
-      .lg-l { flex: 1; color: var(--hc-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .lg b { font-variant-numeric: tabular-nums; font-weight: 700; }
-      .next { margin-top: 16px; }
+      .ring-v { color: var(--hc-accent); font-size: 20px; font-weight: 750; letter-spacing: -1px; line-height: 1; font-variant-numeric: tabular-nums; }
+      .ring-v .of { font-size: 11px; font-weight: 600; color: var(--hc-muted); letter-spacing: 0; }
+      .ring-l { font-size: 9px; color: var(--hc-muted); text-transform: uppercase; letter-spacing: .6px; margin-top: 2px; }
+      .next { flex: 1; min-width: 0; }
+      .next .eyebrow { color: var(--hc-accent); }
       .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
       .chip-d { font-weight: 500; opacity: .75; font-size: 11px; }
       .row { display: grid; grid-template-columns: 96px 1fr 76px; align-items: center; gap: 10px; padding: 5px 0; }
       .row .name { font-size: 13px; color: var(--hc-muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .row.due .name { color: var(--hc-text); font-weight: 600; }
+      .row.due .name::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--hc-accent); box-shadow: 0 0 6px var(--hc-accent); }
+      .section .rule { background: linear-gradient(90deg, color-mix(in srgb, var(--hc-accent) 30%, transparent), var(--hc-line)); }
       .row .fill { box-shadow: 0 0 12px color-mix(in srgb, var(--c) 55%, transparent); }
       .row .when { font-size: 12px; color: var(--hc-muted); text-align: right; font-variant-numeric: tabular-nums; }
       .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 16px; }
       .tile { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--hc-surface); box-shadow: inset 0 0 0 1px var(--hc-line); }
+      .tile.due .tile-n::after { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; margin-left: 6px; vertical-align: middle; background: var(--hc-accent); }
       .tile.due { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 7%, transparent); }
       .tile svg { width: 40px; height: 40px; flex-shrink: 0; }
       .tile text { font-size: 10px; font-weight: 700; fill: var(--hc-text); }
@@ -455,7 +461,7 @@ class HevyMuscleRecoveryCard extends HevyBaseCard {
       .tile-s { font-size: 11px; color: var(--ct); }
       @container (max-width: 340px) {
         .summary { gap: 14px; }
-        .ring { width: 92px; height: 92px; }
+        .ring { width: 72px; height: 72px; }
         .row { grid-template-columns: 78px 1fr 64px; gap: 8px; }
       }
     `;
@@ -890,12 +896,537 @@ class HevyPersonalRecordsCard extends HevyBaseCard {
   }
 }
 
+/* ============================================================ ACTIVITY CARD */
+
+const dkey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const isOn = (st) => st && ["on", "true", "home", "yes"].includes(String(st.state).toLowerCase());
+
+const fmtDuration = (min) => {
+  const m = Math.round(Number(min) || 0);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+};
+
+const timeAgo = (iso) => {
+  if (!iso) return "";
+  const diff = Math.max(0, Date.now() - new Date(iso).getTime());
+  const d = Math.floor(diff / DAY);
+  const h = Math.floor((diff % DAY) / 3600000);
+  if (d === 0 && h === 0) return "just now";
+  const parts = [];
+  if (d) parts.push(`${d} ${d === 1 ? "day" : "days"}`);
+  if (h || !d) parts.push(`${h} ${h === 1 ? "hour" : "hours"}`);
+  return `${parts.join(", ")} ago`;
+};
+
+class HevyActivityCard extends HevyBaseCard {
+  static get defaults() {
+    return {
+      title: "Activity",
+      streak_entity: "sensor.hevy_current_streak",
+      weekly_entity: "sensor.hevy_weekly_workout_count",
+      total_entity: "sensor.hevy_workout_count",
+      today_entity: "sensor.hevy_worked_out_today",
+      history_entity: "sensor.hevy_last_workout_date",
+      weekly_goal: 4,
+      weeks: 16,
+      first_day: "monday",
+      show_header: true,
+      show_week: true,
+      show_heatmap: true,
+    };
+  }
+
+  static getStubConfig() { return {}; }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        { type: "grid", name: "", schema: [
+          { name: "title", selector: { text: {} } },
+          { name: "weekly_goal", selector: { number: { min: 0, max: 14, mode: "box" } } },
+          { name: "weeks", selector: { number: { min: 4, max: 26, mode: "box" } } },
+          { name: "first_day", selector: { select: { mode: "dropdown", options: [
+            { value: "monday", label: "Monday" }, { value: "sunday", label: "Sunday" },
+          ] } } },
+        ] },
+        { type: "grid", name: "", schema: [
+          { name: "show_header", selector: { boolean: {} } },
+          { name: "show_week", selector: { boolean: {} } },
+          { name: "show_heatmap", selector: { boolean: {} } },
+        ] },
+        { type: "expandable", name: "", title: "Entities", schema: [
+          { name: "streak_entity", selector: { entity: { domain: "sensor" } } },
+          { name: "weekly_entity", selector: { entity: { domain: "sensor" } } },
+          { name: "total_entity", selector: { entity: { domain: "sensor" } } },
+          { name: "today_entity", selector: { entity: {} } },
+          { name: "history_entity", selector: { entity: { domain: "sensor" } } },
+        ] },
+        { name: "accent_color", selector: { text: {} } },
+      ],
+      computeLabel: (s) => ({
+        title: "Title", weekly_goal: "Weekly goal (0 = off)", weeks: "Weeks in heatmap", first_day: "Week starts on",
+        show_header: "Show header", show_week: "Show this week", show_heatmap: "Show heatmap",
+        streak_entity: "Current streak", weekly_entity: "Weekly workout count", total_entity: "Workout count",
+        today_entity: "Worked out today", history_entity: "Last workout date (history)",
+        accent_color: "Accent colour (CSS, optional)",
+      })[s.name],
+    };
+  }
+
+  _st(key) {
+    const id = this._config[key];
+    let st = this._hass.states[id];
+    // The integration exposes "worked out today" as sensor or binary_sensor depending on version.
+    if (!st && id && id.startsWith("sensor.")) st = this._hass.states[id.replace(/^sensor\./, "binary_sensor.")];
+    return st;
+  }
+
+  _signature() {
+    const ids = ["streak_entity", "weekly_entity", "total_entity", "today_entity", "history_entity"];
+    return ids.map((k) => { const s = this._st(k); return s ? s.state + s.last_updated : "-"; }).join("|") + dkey(new Date());
+  }
+
+  _history() {
+    const h = this._st("history_entity");
+    const dates = new Set(h?.attributes.workout_dates || []);
+    const summaries = h?.attributes.workout_summaries || {};
+    return { dates, summaries };
+  }
+
+  _weekStart(d) {
+    const x = startOfDay(d);
+    const offset = this._config.first_day === "sunday" ? x.getDay() : (x.getDay() + 6) % 7;
+    return addDays(x, -offset);
+  }
+
+  _weekStreak(dates) {
+    // Consecutive weeks (including the current one, if it has a workout) with at least one workout.
+    let wk = this._weekStart(new Date());
+    const has = (start) => { for (let i = 0; i < 7; i++) if (dates.has(dkey(addDays(start, i)))) return true; return false; };
+    if (!has(wk)) wk = addDays(wk, -7);
+    let n = 0;
+    while (has(wk) && n < 520) { n++; wk = addDays(wk, -7); }
+    return n;
+  }
+
+  _body() {
+    const c = this._config;
+    const streakSt = this._st("streak_entity");
+    if (!streakSt && !this._st("total_entity")) return this._header("mdi:fire", c.title) + this._missing(c.streak_entity);
+
+    const streak = parseInt(streakSt?.state, 10) || 0;
+    const weekly = parseInt(this._st("weekly_entity")?.state, 10) || 0;
+    const total = parseInt(this._st("total_entity")?.state, 10) || 0;
+    const todaySt = this._st("today_entity");
+    const today = isOn(todaySt);
+    const { dates, summaries } = this._history();
+    const weekStreak = this._weekStreak(dates);
+    const goal = Number(c.weekly_goal) || 0;
+
+    const subtitle = today
+      ? `<span class="ok">● Trained today</span>`
+      : `<span class="muted-dot">○</span> No workout yet today`;
+
+    const hero = `
+      <div class="hero">
+        <div class="flame ${streak > 0 ? "lit" : ""} clickable" tabindex="0" data-eid="${esc(streakSt?.entity_id || "")}">
+          <ha-icon icon="${streak > 0 ? "mdi:fire" : "mdi:fire-off"}"></ha-icon>
+        </div>
+        <div class="hero-t">
+          <div class="eyebrow">Day streak</div>
+          <div class="big"><span data-count="${streak}">0</span><small>${streak === 1 ? "day" : "days"}</small></div>
+          <div class="hero-s">${streak > 0 ? "Keep it going!" : weekStreak > 1 ? `${weekStreak} weeks in a row with a workout` : "Train today to start a streak"}</div>
+        </div>
+        ${goal ? this._goalRing(weekly, goal) : ""}
+      </div>
+      <div class="stats">
+        <div class="stat clickable" tabindex="0" data-eid="${esc(this._st("weekly_entity")?.entity_id || "")}"><div class="v">${weekly}</div><div class="l">Last 7 days</div></div>
+        <div class="stat"><div class="v">${weekStreak}</div><div class="l">Week streak</div></div>
+        <div class="stat clickable" tabindex="0" data-eid="${esc(this._st("total_entity")?.entity_id || "")}"><div class="v">${this._num(total)}</div><div class="l">Total workouts</div></div>
+      </div>`;
+
+    return `${this._header("mdi:fire", c.title, subtitle, today ? "Done ✓" : "")}${hero}
+      ${c.show_week !== false ? this._week(dates, summaries) : ""}
+      ${c.show_heatmap !== false && dates.size ? this._heatmap(dates, summaries) : ""}`;
+  }
+
+  _goalRing(weekly, goal) {
+    const r = 22, circ = 2 * Math.PI * r;
+    const p = Math.min(1, weekly / goal);
+    const done = weekly >= goal;
+    return `
+      <div class="goal ${done ? "done" : ""}" title="Weekly goal">
+        <svg viewBox="0 0 56 56" aria-hidden="true">
+          <circle cx="28" cy="28" r="${r}" fill="none" stroke="var(--hc-track)" stroke-width="5"/>
+          <circle class="goal-arc" cx="28" cy="28" r="${r}" fill="none" stroke="var(--hc-accent)" stroke-width="5" stroke-linecap="round"
+            stroke-dasharray="${p * circ} ${circ}" transform="rotate(-90 28 28)"/>
+        </svg>
+        <div class="goal-c">${done ? `<ha-icon icon="mdi:check-bold"></ha-icon>` : `<b>${weekly}</b><span>/${goal}</span>`}</div>
+        <div class="goal-l">Goal</div>
+      </div>`;
+  }
+
+  _week(dates, summaries) {
+    const start = this._weekStart(new Date());
+    const todayKey = dkey(new Date());
+    const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+    return `
+      <div class="section"><span class="label">This week</span><span class="rule"></span></div>
+      <div class="week">${days.map((d, i) => {
+        const k = dkey(d);
+        const on = dates.has(k);
+        const isToday = k === todayKey;
+        const future = k > todayKey;
+        const s = summaries[k];
+        const label = d.toLocaleDateString(this._locale, { weekday: "short" }).replace(".", "");
+        return `
+          <div class="day rise ${on ? "on" : ""} ${isToday ? "today" : ""} ${future ? "future" : ""}" style="--i:${i}" title="${esc(s ? `${s.title} · ${fmtDuration(s.duration_minutes)}` : k)}">
+            <div class="day-l">${esc(label)}</div>
+            <div class="day-b">${on ? `<ha-icon icon="mdi:check-bold"></ha-icon>` : `<span>${d.getDate()}</span>`}</div>
+            <div class="day-t">${s ? esc(s.title) : ""}</div>
+          </div>`;
+      }).join("")}</div>`;
+  }
+
+  _heatmap(dates, summaries) {
+    const weeks = Math.max(4, Math.min(26, Number(this._config.weeks) || 16));
+    const todayKey = dkey(new Date());
+    const start = addDays(this._weekStart(new Date()), -7 * (weeks - 1));
+    const vols = Object.values(summaries).map((s) => Number(s.total_volume) || 0);
+    const max = Math.max(1, ...vols);
+    let count = 0;
+    const cols = [];
+    for (let w = 0; w < weeks; w++) {
+      const cells = [];
+      for (let d = 0; d < 7; d++) {
+        const day = addDays(start, w * 7 + d);
+        const k = dkey(day);
+        if (k > todayKey) { cells.push(`<i class="c future"></i>`); continue; }
+        if (!dates.has(k)) { cells.push(`<i class="c" title="${esc(k)}"></i>`); continue; }
+        count++;
+        const s = summaries[k];
+        const v = s ? Number(s.total_volume) || 0 : max / 2;
+        const lvl = Math.max(1, Math.ceil((v / max) * 4));
+        cells.push(`<i class="c l${lvl}" title="${esc(`${k}${s ? ` · ${s.title} · ${this._num(s.total_volume)} ${s.total_volume_unit || "kg"}` : ""}`)}"></i>`);
+      }
+      cols.push(`<div class="col">${cells.join("")}</div>`);
+    }
+    return `
+      <div class="section"><span class="label">Last ${weeks} weeks</span><span class="count">${count} workouts</span><span class="rule"></span></div>
+      <div class="heat">${cols.join("")}</div>
+      <div class="heat-legend"><span>Less</span><i class="c"></i><i class="c l1"></i><i class="c l2"></i><i class="c l3"></i><i class="c l4"></i><span>More volume</span></div>`;
+  }
+
+  _bind() {
+    this.shadowRoot.querySelectorAll("[data-eid]").forEach((el) => {
+      if (!el.dataset.eid) return;
+      const open = () => fireMoreInfo(this, el.dataset.eid);
+      el.addEventListener("click", open);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+    });
+  }
+
+  static get css() {
+    return `
+      .ok { color: var(--hc-ready); font-weight: 600; }
+      .muted-dot { color: var(--hc-faint); }
+      .hero { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+      .flame {
+        width: 56px; height: 56px; border-radius: 16px; flex-shrink: 0; display: grid; place-items: center;
+        --mdc-icon-size: 30px; color: var(--hc-muted); background: var(--hc-surface); box-shadow: inset 0 0 0 1px var(--hc-line);
+      }
+      .flame.lit {
+        color: #FF8A3D;
+        background: radial-gradient(circle at 30% 25%, color-mix(in srgb, #FF8A3D 40%, transparent), color-mix(in srgb, #FF5C6C 14%, transparent));
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, #FF8A3D 40%, transparent), 0 6px 24px -6px color-mix(in srgb, #FF8A3D 55%, transparent);
+      }
+      .animate .flame.lit ha-icon { animation: flicker 2.4s ease-in-out infinite; }
+      @keyframes flicker { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08) rotate(-3deg); } }
+      @media (prefers-reduced-motion: reduce) { .flame.lit ha-icon { animation: none !important; } }
+      .hero-t { flex: 1; min-width: 0; }
+      .hero .big { margin-top: 2px; }
+      .hero-s { font-size: 12px; color: var(--hc-muted); margin-top: 3px; }
+      .goal { position: relative; width: 56px; flex-shrink: 0; text-align: center; }
+      .goal svg { width: 56px; height: 56px; display: block; }
+      .animate .goal-arc { animation: draw 1s cubic-bezier(.2,.8,.2,1) both; }
+      @keyframes draw { from { stroke-dasharray: 0 999; } }
+      .goal-c { position: absolute; top: 0; left: 0; width: 56px; height: 56px; display: grid; place-content: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+      .goal-c b { color: var(--hc-accent); font-weight: 750; }
+      .goal-c span { font-size: 10px; color: var(--hc-muted); }
+      .goal.done .goal-c { color: var(--hc-accent); --mdc-icon-size: 22px; }
+      .goal-l { font-size: 10px; color: var(--hc-muted); text-transform: uppercase; letter-spacing: .6px; margin-top: 2px; }
+      .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+      .day { text-align: center; min-width: 0; }
+      .day-l { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; color: var(--hc-muted); margin-bottom: 5px; }
+      .day-b {
+        aspect-ratio: 1; max-width: 40px; margin: 0 auto; border-radius: 12px; display: grid; place-items: center;
+        font-size: 12px; font-weight: 600; color: var(--hc-muted); background: var(--hc-surface); box-shadow: inset 0 0 0 1px var(--hc-line);
+        --mdc-icon-size: 18px;
+      }
+      .day.on .day-b { color: var(--text-primary-color, #0b1d1c); background: linear-gradient(145deg, var(--hc-accent), var(--hc-accent-2)); box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--hc-accent) 70%, transparent); }
+      .day.today .day-b { box-shadow: inset 0 0 0 2px var(--hc-accent); }
+      .day.today.on .day-b { box-shadow: 0 0 0 2px var(--hc-accent), 0 4px 14px -4px color-mix(in srgb, var(--hc-accent) 70%, transparent); }
+      .day.today .day-l { color: var(--hc-accent); font-weight: 700; }
+      .day.future .day-b { opacity: .45; }
+      .day-t { font-size: 10px; color: var(--hc-muted); margin-top: 4px; min-height: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .heat { display: flex; gap: 3px; }
+      .col { flex: 1; display: grid; grid-template-rows: repeat(7, 1fr); gap: 3px; min-width: 0; }
+      .c { display: block; aspect-ratio: 1; border-radius: 3px; background: var(--hc-track); }
+      .c.future { background: transparent; }
+      .c.l1 { background: color-mix(in srgb, var(--hc-accent) 35%, transparent); }
+      .c.l2 { background: color-mix(in srgb, var(--hc-accent) 55%, transparent); }
+      .c.l3 { background: color-mix(in srgb, var(--hc-accent) 78%, transparent); }
+      .c.l4 { background: var(--hc-accent); box-shadow: 0 0 8px color-mix(in srgb, var(--hc-accent) 50%, transparent); }
+      .heat-legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 8px; font-size: 10px; color: var(--hc-muted); }
+      .heat-legend .c { width: 10px; }
+      .heat-legend span { margin: 0 2px; }
+      @container (max-width: 340px) { .goal { display: none; } .day-t { display: none; } }
+    `;
+  }
+}
+
+/* ======================================================== LAST WORKOUT CARD */
+
+class HevyLastWorkoutCard extends HevyBaseCard {
+  static get defaults() {
+    return {
+      entity: "sensor.hevy_last_workout_summary",
+      history_entity: "sensor.hevy_last_workout_date",
+      next_entity: "sensor.hevy_next_workout",
+      entity_prefix: "sensor.hevy_",
+      show_header: true,
+      show_compare: true,
+      show_exercises: true,
+      show_sets: true,
+      show_next: true,
+    };
+  }
+
+  static getStubConfig() { return { entity: "sensor.hevy_last_workout_summary" }; }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        { name: "entity", required: true, selector: { entity: { domain: "sensor" } } },
+        { name: "title", selector: { text: {} } },
+        { type: "grid", name: "", schema: [
+          { name: "show_header", selector: { boolean: {} } },
+          { name: "show_compare", selector: { boolean: {} } },
+          { name: "show_exercises", selector: { boolean: {} } },
+          { name: "show_sets", selector: { boolean: {} } },
+          { name: "show_next", selector: { boolean: {} } },
+        ] },
+        { type: "expandable", name: "", title: "Entities", schema: [
+          { name: "history_entity", selector: { entity: { domain: "sensor" } } },
+          { name: "next_entity", selector: { entity: { domain: "sensor" } } },
+        ] },
+        { name: "accent_color", selector: { text: {} } },
+      ],
+      computeLabel: (s) => ({
+        entity: "Last workout summary sensor", title: "Title (default: workout name)",
+        show_header: "Show header", show_compare: "Compare with previous session", show_exercises: "Show exercises",
+        show_sets: "Show set bars", show_next: "Show next workout",
+        history_entity: "Last workout date (history)", next_entity: "Next workout",
+        accent_color: "Accent colour (CSS, optional)",
+      })[s.name],
+    };
+  }
+
+  _signature() {
+    const s = this._hass.states[this._config.entity];
+    const n = this._hass.states[this._config.next_entity];
+    // Include the hour so "x hours ago" stays fresh.
+    return (s ? s.state + s.last_updated : "missing") + (n ? n.state : "") + Math.floor(Date.now() / 3600000);
+  }
+
+  /** Previous session with the same title, from the history sensor. */
+  _previous(a, title) {
+    const sums = this._hass.states[this._config.history_entity]?.attributes.workout_summaries || {};
+    const lastKey = a.date ? dkey(new Date(a.date)) : null;
+    const keys = Object.keys(sums).filter((k) => k !== lastKey && sums[k].title === title).sort();
+    return keys.length ? { date: keys[keys.length - 1], ...sums[keys[keys.length - 1]] } : null;
+  }
+
+  _prMap() {
+    const prefix = this._config.entity_prefix || "sensor.hevy_";
+    const map = {};
+    for (const [eid, st] of Object.entries(this._hass.states)) {
+      if (!eid.startsWith(prefix) || st.attributes.personal_record_weight == null) continue;
+      const name = String(st.attributes.friendly_name || "").replace(/^hevy\s+/i, "");
+      map[name] = { eid, pr: Number(st.attributes.personal_record_weight), equip: st.attributes.equipment };
+    }
+    return map;
+  }
+
+  _delta(cur, prev, fmt) {
+    if (prev == null || !isFinite(prev) || prev === 0) return "";
+    const d = ((cur - prev) / prev) * 100;
+    if (Math.abs(d) < 0.5) return `<span class="delta flat">= ${fmt(prev)}</span>`;
+    return `<span class="delta ${d > 0 ? "up" : "down"}">${d > 0 ? "▲" : "▼"} ${Math.abs(d).toFixed(1)}%</span>`;
+  }
+
+  _body() {
+    const c = this._config;
+    const st = this._hass.states[c.entity];
+    if (!st) return this._header("mdi:dumbbell", c.title || "Last workout") + this._missing(c.entity);
+    const a = st.attributes;
+    if (!a.date) {
+      return this._header("mdi:dumbbell", c.title || "Last workout") +
+        `<div class="empty"><ha-icon icon="mdi:dumbbell"></ha-icon>No workouts yet</div>`;
+    }
+
+    const title = st.state;
+    const when = new Date(a.date);
+    const dateLabel = when.toLocaleDateString(this._locale, { weekday: "short", day: "numeric", month: "short" });
+    const timeLabel = when.toLocaleTimeString(this._locale, { hour: "2-digit", minute: "2-digit" });
+    const exercises = a.exercises || [];
+    const sets = exercises.reduce((n, e) => n + (e.sets || []).length, 0);
+    const reps = exercises.reduce((n, e) => n + (Number(e.total_reps) || 0), 0);
+    const unit = a.total_volume_unit || "kg";
+    const prev = c.show_compare !== false ? this._previous(a, title) : null;
+    const prs = this._prMap();
+
+    const head = this._header("mdi:dumbbell", c.title || title,
+      `${esc(dateLabel)} · ${esc(timeLabel)} · ${esc(timeAgo(a.date))}`,
+      exercises.length ? `${exercises.length} exercises` : "");
+
+    const hero = `
+      <div class="hero clickable" tabindex="0" data-eid="${esc(c.entity)}">
+        <div>
+          <div class="eyebrow">Volume</div>
+          <div class="big"><span data-count="${Math.round(Number(a.total_volume) || 0)}" data-locale="${esc(this._locale || "")}">0</span><small>${esc(unit)}</small></div>
+          ${prev ? `<div class="cmp">${this._delta(Number(a.total_volume), Number(prev.total_volume), (v) => this._num(v))}<span>vs ${esc(new Date(prev.date).toLocaleDateString(this._locale, { day: "numeric", month: "short" }))}</span></div>` : ""}
+        </div>
+        <div class="clock">
+          <div class="eyebrow">Duration</div>
+          <div class="dur">${esc(fmtDuration(a.duration_minutes))}</div>
+          ${prev ? `<div class="cmp right">${this._delta(Number(a.duration_minutes), Number(prev.duration_minutes), (v) => fmtDuration(v))}</div>` : ""}
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="v">${exercises.length || a.exercise_count || 0}</div><div class="l">Exercises</div></div>
+        <div class="stat"><div class="v">${sets}</div><div class="l">Sets</div></div>
+        <div class="stat"><div class="v">${this._num(reps)}</div><div class="l">Reps</div></div>
+      </div>`;
+
+    const list = c.show_exercises !== false && exercises.length ? `
+      <div class="section"><span class="label">Exercises</span><span class="count">${exercises.length}</span><span class="rule"></span></div>
+      ${exercises.map((e, i) => this._exercise(e, i, prs)).join("")}` : "";
+
+    return `${head}${hero}${list}${c.show_next !== false ? this._next() : ""}`;
+  }
+
+  _exercise(e, i, prs) {
+    const full = String(e.name || "");
+    const m = full.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+    const name = m ? m[1] : full;
+    const equip = m ? m[2] : "";
+    const ws = (e.sets || []).map((s) => Number(s.weight) || 0);
+    const maxW = Math.max(0, ...ws);
+    const pr = prs[full];
+    const isPr = pr && maxW > 0 && maxW >= pr.pr;
+    const bars = this._config.show_sets !== false && ws.some((w) => w > 0) ? `
+      <div class="sets" aria-hidden="true">${(e.sets || []).map((s) => {
+        const h = maxW ? Math.max(18, ((Number(s.weight) || 0) / maxW) * 100) : 30;
+        return `<span class="set ${s.type && s.type !== "normal" ? `t-${esc(s.type)}` : ""}" style="height:${h}%" title="${esc(`${s.weight ?? "–"} ${s.weight_unit || ""} × ${s.reps ?? "–"}`)}"></span>`;
+      }).join("")}</div>` : "";
+    const best = String(e.best_set || "").split("×").map((x) => x.trim());
+    return `
+      <div class="ex rise ${pr ? "clickable" : ""}" style="--i:${i}" ${pr ? `tabindex="0" data-eid="${esc(pr.eid)}"` : ""}>
+        <div class="ex-t">
+          <div class="ex-n"><span class="ex-name">${esc(name)}</span>${equip ? `<span class="pill">${esc(equip)}</span>` : ""}${isPr ? `<span class="pr-badge" title="Matches your personal record"><ha-icon icon="mdi:trophy"></ha-icon>PR</span>` : ""}</div>
+          <div class="ex-m">${(e.sets || []).length} sets · ${e.total_reps ?? 0} reps</div>
+        </div>
+        ${bars}
+        <div class="ex-best">
+          <div class="ex-w">${esc(best[0] || "–")}</div>
+          ${best[1] ? `<div class="ex-r">× ${esc(best[1])}</div>` : ""}
+        </div>
+      </div>`;
+  }
+
+  _next() {
+    const n = this._hass.states[this._config.next_entity];
+    if (!n || !n.state || ["unknown", "unavailable"].includes(n.state)) return "";
+    const a = n.attributes;
+    const preview = (a.exercises_preview || []).map((x) => String(x).replace(/\s*\([^)]*\)\s*$/, ""));
+    return `
+      <div class="next clickable" tabindex="0" data-eid="${esc(n.entity_id)}">
+        <div class="next-i"><ha-icon icon="mdi:calendar-arrow-right"></ha-icon></div>
+        <div class="next-t">
+          <div class="eyebrow">Up next</div>
+          <div class="next-n">${esc(n.state)}</div>
+          ${preview.length ? `<div class="next-p">${esc(preview.slice(0, 4).join(" · "))}${preview.length > 4 ? ` +${preview.length - 4}` : ""}</div>` : ""}
+        </div>
+        <ha-icon class="next-c" icon="mdi:chevron-right"></ha-icon>
+      </div>`;
+  }
+
+  _bind() {
+    this.shadowRoot.querySelectorAll("[data-eid]").forEach((el) => {
+      const open = () => fireMoreInfo(this, el.dataset.eid);
+      el.addEventListener("click", open);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+    });
+  }
+
+  static get css() {
+    return `
+      .hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+      .hero .big { margin-top: 4px; }
+      .clock { text-align: right; }
+      .dur { font-size: 22px; font-weight: 700; color: var(--hc-accent); margin-top: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .cmp { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11px; color: var(--hc-muted); }
+      .cmp.right { justify-content: flex-end; }
+      .delta { font-weight: 700; padding: 2px 7px; border-radius: 999px; }
+      .delta.up { color: var(--hc-ready); background: color-mix(in srgb, var(--hc-ready) 13%, transparent); }
+      .delta.down { color: var(--hc-soon); background: color-mix(in srgb, var(--hc-soon) 13%, transparent); }
+      .delta.flat { color: var(--hc-muted); background: var(--hc-track); }
+      .ex { display: flex; align-items: center; gap: 12px; padding: 9px 10px; margin: 0 -10px; border-radius: 10px; transition: background .15s; }
+      .ex + .ex { box-shadow: 0 -1px 0 var(--hc-line); }
+      .ex.clickable:hover { background: var(--hc-surface); box-shadow: none; }
+      .ex-t { flex: 1; min-width: 0; }
+      .ex-n { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+      .ex-name { font-size: 14px; font-weight: 550; }
+      .pill { font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 999px; color: var(--hc-muted); background: var(--hc-track); }
+      .pr-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 700; padding: 2px 7px 2px 5px; border-radius: 999px; color: #FFD43B; background: color-mix(in srgb, #FFD43B 15%, transparent); --mdc-icon-size: 12px; }
+      .ex-m { font-size: 11px; color: var(--hc-muted); margin-top: 2px; }
+      .sets { display: flex; align-items: flex-end; gap: 3px; height: 26px; flex-shrink: 0; }
+      .set { width: 6px; border-radius: 2px; background: linear-gradient(180deg, var(--hc-accent), var(--hc-accent-2)); opacity: .9; transform-origin: bottom; }
+      .animate .set { animation: up .6s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 40ms); }
+      @keyframes up { from { transform: scaleY(0); } }
+      .set.t-warmup { background: var(--hc-recovering); }
+      .set.t-failure { background: var(--hc-soon); }
+      .set.t-dropset { background: var(--hc-overdue); }
+      .ex-best { flex-shrink: 0; text-align: right; min-width: 64px; }
+      .ex-w { font-size: 15px; font-weight: 750; color: var(--hc-accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .ex-r { font-size: 11px; color: var(--hc-muted); }
+      .next {
+        display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 12px; border-radius: 14px;
+        background: linear-gradient(110deg, color-mix(in srgb, var(--hc-accent) 14%, transparent), transparent 75%);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hc-accent) 22%, transparent);
+      }
+      .next-i { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; color: var(--hc-accent); background: color-mix(in srgb, var(--hc-accent) 16%, transparent); --mdc-icon-size: 20px; }
+      .next-t { flex: 1; min-width: 0; }
+      .next-n { font-size: 15px; font-weight: 700; margin-top: 2px; }
+      .next-p { font-size: 11px; color: var(--hc-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .next-c { color: var(--hc-faint); --mdc-icon-size: 20px; }
+      @container (max-width: 340px) { .sets { display: none; } }
+    `;
+  }
+}
+
 /* --------------------------------------------------------------- register */
 
 const CARDS = [
   ["hevy-muscle-recovery-card", HevyMuscleRecoveryCard, "Hevy Muscle Recovery", "Recovery status per muscle group with a readiness ring and 'train next' suggestions."],
   ["hevy-weekly-volume-card", HevyWeeklyVolumeCard, "Hevy Weekly Volume", "Weekly training volume per muscle group, with expandable exercise breakdown."],
   ["hevy-personal-records-card", HevyPersonalRecordsCard, "Hevy Personal Records", "All personal records grouped by muscle, with estimated 1RM and filter chips."],
+  ["hevy-activity-card", HevyActivityCard, "Hevy Activity", "Streak, weekly goal, this week's sessions and a training heatmap."],
+  ["hevy-last-workout-card", HevyLastWorkoutCard, "Hevy Last Workout", "Your last session with volume, duration, comparison, exercises and what's up next."],
 ];
 
 window.customCards = window.customCards || [];

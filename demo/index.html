@@ -24,6 +24,8 @@
   <hevy-muscle-recovery-card id="rec"></hevy-muscle-recovery-card>
   <hevy-weekly-volume-card id="vol"></hevy-weekly-volume-card>
   <hevy-personal-records-card id="prs"></hevy-personal-records-card>
+  <hevy-activity-card id="act"></hevy-activity-card>
+  <hevy-last-workout-card id="last"></hevy-last-workout-card>
 </div>
 <script>
   // Minimal ha-icon stub using MDI paths for the demo only.
@@ -33,6 +35,11 @@
     "mdi:trophy": "M18 2C17.1 2 16 3 16 4H8C8 3 6.9 2 6 2H2V11C2 12 3 13 4 13H6.2C6.6 15 7.9 16.7 11 17V19.08C8 19.54 8 22 8 22H16C16 22 16 19.54 13 19.08V17C16.1 16.7 17.4 15 17.8 13H20C21 13 22 12 22 11V2H18M6 11H4V4H6V11M20 11H18V4H20V11Z",
     "mdi:fire": "M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.67 10.96 20.92C13.1 21.19 15.39 20.8 17.03 19.32C18.86 17.66 19.5 15 18.56 12.72L18.43 12.46C18.22 12 17.66 11.2 17.66 11.2Z",
     "mdi:chevron-down": "M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z",
+    "mdi:chevron-right": "M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z",
+    "mdi:check-bold": "M9,20.42L2.79,14.21L5.62,11.38L9,14.77L18.88,4.88L21.71,7.71L9,20.42Z",
+    "mdi:dumbbell": "M20.57,14.86L22,13.43L20.57,12L17,15.57L8.43,7L12,3.43L10.57,2L9.14,3.43L7.71,2L5.57,4.14L4.14,2.71L2.71,4.14L4.14,5.57L2,7.71L3.43,9.14L2,10.57L3.43,12L7,8.43L15.57,17L12,20.57L13.43,22L14.86,20.57L16.29,22L18.43,19.86L19.86,21.29L21.29,19.86L19.86,18.43L22,16.29L20.57,14.86Z",
+    "mdi:calendar-arrow-right": "M23 18L20 15V17H16V19H20V21L23 18M19 3H18V1H16V3H8V1H6V3H5C3.89 3 3 3.9 3 5V19C3 20.11 3.9 21 5 21H14V19H5V8H19V13H21V5C21 3.9 20.1 3 19 3Z",
+    "mdi:fire-off": "M19.31 18.9L3.39 3L2.11 4.27L7.08 9.24C6 10.73 5.44 12.62 5.59 14.47C5.65 14.97 5.71 15.47 5.88 15.97C6.02 16.57 6.29 17.17 6.59 17.7C7.67 19.43 9.54 20.67 11.55 20.92C13.69 21.19 15.97 20.8 17.62 19.32C17.76 19.18 17.9 19.04 18.03 18.89L19.73 20.59L21 19.32L19.31 18.9Z",
   };
   customElements.define("ha-icon", class extends HTMLElement {
     connectedCallback() {
@@ -84,8 +91,44 @@
     pr("back_extension_machine", "Back Extension (Machine)", "lower_back", "machine", 75, 75, 3),
     pr("calf_extension_machine", "Calf Extension (Machine)", "calves", "machine", 95, 95, 3),
   ]);
+  const H = {
+    "2026-12-03": ["Upper body", 71.0, 9005.5, 7], "2026-12-02": ["Lower body", 66.4, 15066.0, 6],
+    "2026-11-30": ["Upper body", 72.4, 8791.5, 7], "2026-11-29": ["Lower body", 80.9, 15066.0, 6],
+    "2026-11-26": ["Upper body", 55.4, 8936.0, 7], "2026-11-25": ["Lower body", 69.0, 14868.0, 6],
+    "2026-11-23": ["Upper body", 73.8, 8835.5, 7], "2026-11-22": ["Lower body", 85.4, 14748.0, 6],
+    "2026-11-20": ["Upper body", 72.2, 8772.0, 7], "2026-11-19": ["Lower body", 66.9, 14718.0, 6],
+    "2026-11-17": ["Upper body", 68.4, 8802.0, 7], "2026-11-16": ["Lower body", 67.1, 14244.0, 6],
+    "2026-11-14": ["Upper body", 77.6, 8536.5, 7], "2026-11-09": ["Upper body", 64.3, 8560.5, 7],
+    "2026-11-08": ["Lower body", 72.0, 13974.0, 6], "2026-11-06": ["Upper body", 68.8, 8555.0, 7],
+  };
+  const ex = (name, ws, reps) => ({ name, best_set: `${Math.max(...ws).toFixed(1)} kg × ${reps[ws.indexOf(Math.max(...ws))]}`, total_reps: reps.reduce((a, b) => a + b, 0),
+    sets: ws.map((w, i) => ({ weight: w, weight_unit: "kg", reps: reps[i], type: "normal" })) });
+  Object.assign(states, {
+    "sensor.hevy_current_streak": { state: "0", last_updated: "x", attributes: { unit_of_measurement: "days" } },
+    "sensor.hevy_weekly_workout_count": { state: "4", last_updated: "x", attributes: {} },
+    "sensor.hevy_workout_count": { state: "99", last_updated: "x", attributes: {} },
+    "sensor.hevy_worked_out_today": { state: "off", last_updated: "x", attributes: {} },
+    "sensor.hevy_last_workout_date": { state: "2026-12-03T03:10:02+00:00", last_updated: "x", attributes: {
+      workout_dates: Object.keys(H).sort(),
+      workout_summaries: Object.fromEntries(Object.entries(H).map(([d, [title, duration_minutes, total_volume, exercise_count]]) =>
+        [d, { title, duration_minutes, total_volume, total_volume_unit: "kg", exercise_count }])) } },
+    "sensor.hevy_last_workout_summary": { state: "Upper body", last_updated: "x", attributes: {
+      date: "2026-12-03T03:10:02+00:00", duration_minutes: 71.0, total_volume: 9005.5, total_volume_unit: "kg", exercise_count: 7,
+      exercises: [
+        ex("Chest Press (Machine)", [55, 52.5, 50], [12, 12, 12]),
+        ex("Incline Bench Press (Dumbbell)", [14, 14, 14], [12, 12, 12]),
+        ex("Butterfly (Pec Deck)", [52.5, 52.5, 47.5], [12, 12, 12]),
+        ex("Lateral Raise (Dumbbell)", [9, 9, 9], [12, 12, 12]),
+        ex("Lat Pulldown (Cable)", [73.5, 73.5, 63], [12, 10, 12]),
+        ex("Hammer Curl (Cable)", [27.5, 27.5, 26.5], [12, 11, 12]),
+        { ...ex("Triceps Rope Pushdown", [31.5, 34, 29], [12, 12, 12]), best_set: "34.0 kg × 12" },
+      ] } },
+    "sensor.hevy_next_workout": { state: "Lower body", last_updated: "x", attributes: {
+      exercises_preview: ["Deadlift (Barbell)", "Reverse Lunge (Dumbbell)", "Seated Leg Curl (Machine)", "Hip Abduction (Machine)", "Back Extension (Machine)", "Calf Extension (Machine)"],
+      rotation_position: 5, rotation_total: 5 } },
+  });
   const hass = { states, locale: { language: "nl" }, language: "nl" };
-  const cards = { rec: {}, vol: {}, prs: {} };
+  const cards = { rec: {}, vol: {}, prs: {}, act: {}, last: {} };
   for (const [id, cfg] of Object.entries(cards)) { const el = document.getElementById(id); el.setConfig(cfg); el.hass = hass; }
   window.setLayout = () => { const el = document.getElementById("rec"); cards.rec.layout = cards.rec.layout === "grid" ? "list" : "grid"; el.setConfig(cards.rec); };
   document.addEventListener("hass-more-info", (e) => console.log("more-info", e.detail.entityId));
