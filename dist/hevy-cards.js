@@ -8,7 +8,7 @@
  *   custom:hevy-last-workout-card
  * https://github.com/poudenes/Hevy-Cards-HA
  */
-const VERSION = "1.1.0";
+const VERSION = "1.1.1";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -144,7 +144,7 @@ const BASE_CSS = `
   .clickable { cursor: pointer; }
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
   button:focus-visible, .clickable:focus-visible { outline: 2px solid var(--hc-accent); outline-offset: 2px; border-radius: 8px; }
-  @container (max-width: 340px) {
+  @container (max-width: 300px) {
     ha-card { padding: 16px; }
     .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .stats .stat:nth-child(3) { grid-column: 1 / -1; }
@@ -1092,31 +1092,43 @@ class HevyActivityCard extends HevyBaseCard {
   }
 
   _heatmap(dates, summaries) {
-    const weeks = Math.max(4, Math.min(26, Number(this._config.weeks) || 16));
+    // Days flow left to right like the "This week" strip: each row holds two weeks (Mon–Sun, Mon–Sun),
+    // oldest at the top, the current week at the bottom right.
+    let weeks = Math.max(4, Math.min(26, Number(this._config.weeks) || 16));
+    if (weeks % 2) weeks++;
     const todayKey = dkey(new Date());
-    const start = addDays(this._weekStart(new Date()), -7 * (weeks - 1));
+    const thisWeek = this._weekStart(new Date());
+    const start = addDays(thisWeek, -7 * (weeks - 1));
     const vols = Object.values(summaries).map((s) => Number(s.total_volume) || 0);
     const max = Math.max(1, ...vols);
     let count = 0;
-    const cols = [];
-    for (let w = 0; w < weeks; w++) {
-      const cells = [];
-      for (let d = 0; d < 7; d++) {
-        const day = addDays(start, w * 7 + d);
-        const k = dkey(day);
-        if (k > todayKey) { cells.push(`<i class="c future"></i>`); continue; }
-        if (!dates.has(k)) { cells.push(`<i class="c" title="${esc(k)}"></i>`); continue; }
-        count++;
-        const s = summaries[k];
-        const v = s ? Number(s.total_volume) || 0 : max / 2;
-        const lvl = Math.max(1, Math.ceil((v / max) * 4));
-        cells.push(`<i class="c l${lvl}" title="${esc(`${k}${s ? ` · ${s.title} · ${this._num(s.total_volume)} ${s.total_volume_unit || "kg"}` : ""}`)}"></i>`);
-      }
-      cols.push(`<div class="col">${cells.join("")}</div>`);
+    const cell = (day) => {
+      const k = dkey(day);
+      if (k > todayKey) return `<i class="c future"></i>`;
+      const today = k === todayKey ? " today" : "";
+      if (!dates.has(k)) return `<i class="c${today}" title="${esc(k)}"></i>`;
+      count++;
+      const s = summaries[k];
+      const v = s ? Number(s.total_volume) || 0 : max / 2;
+      const lvl = Math.max(1, Math.ceil((v / max) * 4));
+      return `<i class="c l${lvl}${today}" title="${esc(`${k}${s ? ` · ${s.title} · ${this._num(s.total_volume)} ${s.total_volume_unit || "kg"}` : ""}`)}"></i>`;
+    };
+    const week = (ws) => `<div class="wk">${Array.from({ length: 7 }, (_, d) => cell(addDays(ws, d))).join("")}</div>`;
+    const labels = Array.from({ length: 7 }, (_, d) =>
+      `<span>${esc(addDays(thisWeek, d).toLocaleDateString(this._locale, { weekday: "narrow" }))}</span>`).join("");
+    const rows = [];
+    for (let w = 0; w < weeks; w += 2) {
+      const a = addDays(start, w * 7);
+      const b = addDays(start, (w + 1) * 7);
+      const month = a.getDate() <= 14 || w === 0 ? a.toLocaleDateString(this._locale, { month: "short" }).replace(".", "") : "";
+      rows.push(`<div class="hrow"><span class="hm">${esc(month)}</span>${week(a)}${week(b)}</div>`);
     }
     return `
       <div class="section"><span class="label">Last ${weeks} weeks</span><span class="count">${count} workouts</span><span class="rule"></span></div>
-      <div class="heat">${cols.join("")}</div>
+      <div class="heat">
+        <div class="hrow hlabels"><span class="hm"></span><div class="wk">${labels}</div><div class="wk">${labels}</div></div>
+        ${rows.join("")}
+      </div>
       <div class="heat-legend"><span>Less</span><i class="c"></i><i class="c l1"></i><i class="c l2"></i><i class="c l3"></i><i class="c l4"></i><span>More volume</span></div>`;
   }
 
@@ -1166,15 +1178,19 @@ class HevyActivityCard extends HevyBaseCard {
         font-size: 12px; font-weight: 600; color: var(--hc-muted); background: var(--hc-surface); box-shadow: inset 0 0 0 1px var(--hc-line);
         --mdc-icon-size: 18px;
       }
-      .day.on .day-b { color: var(--text-primary-color, #0b1d1c); background: linear-gradient(145deg, var(--hc-accent), var(--hc-accent-2)); box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--hc-accent) 70%, transparent); }
+      .day.on .day-b { color: color-mix(in srgb, var(--hc-accent) 22%, #06100f); background: linear-gradient(145deg, var(--hc-accent), var(--hc-accent-2)); box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--hc-accent) 70%, transparent); }
       .day.today .day-b { box-shadow: inset 0 0 0 2px var(--hc-accent); }
       .day.today.on .day-b { box-shadow: 0 0 0 2px var(--hc-accent), 0 4px 14px -4px color-mix(in srgb, var(--hc-accent) 70%, transparent); }
       .day.today .day-l { color: var(--hc-accent); font-weight: 700; }
       .day.future .day-b { opacity: .45; }
       .day-t { font-size: 10px; color: var(--hc-muted); margin-top: 4px; min-height: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .heat { display: flex; gap: 3px; }
-      .col { flex: 1; display: grid; grid-template-rows: repeat(7, 1fr); gap: 3px; min-width: 0; }
-      .c { display: block; aspect-ratio: 1; border-radius: 3px; background: var(--hc-track); }
+      .heat { display: grid; gap: 4px; }
+      .hrow { display: flex; align-items: center; gap: 10px; }
+      .hm { width: 26px; flex-shrink: 0; font-size: 10px; color: var(--hc-muted); text-transform: capitalize; }
+      .wk { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; min-width: 0; }
+      .hlabels .wk span { font-size: 9px; text-align: center; color: var(--hc-muted); text-transform: uppercase; }
+      .c.today { box-shadow: inset 0 0 0 1.5px var(--hc-accent); }
+      .c { display: block; aspect-ratio: 1; border-radius: 4px; background: var(--hc-track); }
       .c.future { background: transparent; }
       .c.l1 { background: color-mix(in srgb, var(--hc-accent) 35%, transparent); }
       .c.l2 { background: color-mix(in srgb, var(--hc-accent) 55%, transparent); }
@@ -1183,7 +1199,7 @@ class HevyActivityCard extends HevyBaseCard {
       .heat-legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 8px; font-size: 10px; color: var(--hc-muted); }
       .heat-legend .c { width: 10px; }
       .heat-legend span { margin: 0 2px; }
-      @container (max-width: 340px) { .goal { display: none; } .day-t { display: none; } }
+      @container (max-width: 300px) { .goal { display: none; } .day-t { display: none; } .hm { display: none; } }
     `;
   }
 }
