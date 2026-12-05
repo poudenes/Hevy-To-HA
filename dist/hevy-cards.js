@@ -8,7 +8,7 @@
  *   custom:hevy-last-workout-card
  * https://github.com/poudenes/Hevy-Cards-HA
  */
-const VERSION = "1.1.1";
+const VERSION = "1.1.2";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -619,19 +619,19 @@ class HevyWeeklyVolumeCard extends HevyBaseCard {
       .top { text-align: right; min-width: 0; }
       .top-v { font-size: 15px; font-weight: 700; color: var(--hc-accent); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .top-s { font-size: 11px; color: var(--hc-muted); }
-      .groups { display: grid; gap: 2px; }
+      .groups { display: grid; gap: 0; }
       .grp { border-radius: 10px; transition: background .2s; }
       .grp.open { background: var(--hc-surface); box-shadow: inset 0 0 0 1px var(--hc-line); }
-      .bar { width: 100%; display: grid; grid-template-columns: 18px 88px 1fr auto auto auto; align-items: center; gap: 10px; padding: 7px 6px; text-align: left; border-radius: 10px; }
+      .bar { width: 100%; height: 25px; display: grid; grid-template-columns: 18px 88px 1fr auto auto auto; align-items: center; gap: 10px; padding: 0 6px; text-align: left; border-radius: 8px; }
       button.bar:hover { background: var(--hc-surface); }
       .rank { font-size: 11px; color: var(--hc-faint); font-variant-numeric: tabular-nums; text-align: right; }
       .gname { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .bar .track { height: 12px; border-radius: 6px; }
+      .bar .track { height: 8px; border-radius: 999px; }
       .bar .fill { background: linear-gradient(90deg, var(--hc-accent-2), var(--hc-accent)); box-shadow: 0 0 14px color-mix(in srgb, var(--hc-accent) 40%, transparent); }
       .grp:nth-child(n+4) .bar .fill { opacity: .8; }
       .gval { font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; min-width: 48px; }
       .gshare { font-size: 11px; color: var(--hc-muted); font-variant-numeric: tabular-nums; min-width: 30px; text-align: right; }
-      .chev { --mdc-icon-size: 18px; color: var(--hc-faint); transition: transform .2s; }
+      .chev { --mdc-icon-size: 16px; display: inline-flex; color: var(--hc-faint); transition: transform .2s; }
       .grp.open .chev { transform: rotate(180deg); color: var(--hc-accent); }
       div.bar { grid-template-columns: 18px 88px 1fr auto auto; }
       .ex { padding: 2px 10px 10px 34px; display: grid; gap: 6px; animation: rise .25s ease-out; }
