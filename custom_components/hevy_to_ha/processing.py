@@ -19,6 +19,8 @@ M_TO_KM = 0.001
 M_TO_MI = 0.000621371
 WORKING_SETS = ("normal", "dropset", "failure")
 MUSCLE_DUE_THRESHOLD_DAYS = 3
+MUSCLE_LOAD_PERIODS = {"7d": timedelta(days=7), "30d": timedelta(days=30)}
+SECONDARY_MUSCLE_FACTOR = 0.5
 BODY_HISTORY_IN_ATTRIBUTES = 30
 
 
@@ -398,13 +400,59 @@ def _muscle_groups(parsed, templates, now: datetime) -> dict[str, Any]:
                 if g not in secondary:
                     secondary.append(g)
     days = {g: max(0, (now - dt).days) for g, dt in last_trained.items()}
+    load: dict[str, Any] = {}
+    load_exercises: dict[str, Any] = {}
+    for key, period in MUSCLE_LOAD_PERIODS.items():
+        load[key], load_exercises[key] = _muscle_load(parsed, templates, now - period)
     return {
         "last_workout_primary_groups": primary,
         "last_workout_secondary_groups": secondary,
         "last_workout_date": parsed[0][0]["start_time"] if parsed else None,
         "days_since_last": dict(sorted(days.items())),
         "muscles_due": sorted(g for g, d in days.items() if d >= MUSCLE_DUE_THRESHOLD_DAYS),
+        "muscle_load": load,
+        "muscle_load_exercises": load_exercises,
     }
+
+
+def _muscle_load(parsed, templates, since: datetime) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]:
+    """Working sets per muscle group since a moment: a primary muscle counts a set fully, a secondary one half."""
+    sets: dict[str, float] = {}
+    exercises: dict[str, dict[str, dict[str, Any]]] = {}
+    total = 0
+    workouts = 0
+    for w, dt in parsed:
+        if dt <= since:
+            continue
+        workouts += 1
+        for ex in w["exercises"]:
+            n = sum(1 for s in ex["sets"] if s.get("type", "normal") in WORKING_SETS)
+            if not n:
+                continue
+            total += n
+            t = templates.get(ex.get("template_id") or "")
+            if not t:
+                continue
+            roles = [(t.get("muscle_group"), 1.0, "primary")]
+            roles += [(g, SECONDARY_MUSCLE_FACTOR, "secondary") for g in t.get("secondary_muscle_groups", [])]
+            seen: set[str] = set()
+            for group, factor, role in roles:
+                if not group or group in seen:
+                    continue
+                seen.add(group)
+                sets[group] = sets.get(group, 0.0) + n * factor
+                item = exercises.setdefault(group, {}).setdefault(ex["title"], {"exercise": ex["title"], "sets": 0, "role": role})
+                item["sets"] += n
+    summary = {
+        "sets": {g: round(v, 1) for g, v in sorted(sets.items(), key=lambda kv: (-kv[1], kv[0]))},
+        "total_sets": total,
+        "workouts": workouts,
+    }
+    breakdown = {
+        g: sorted(items.values(), key=lambda i: (i["role"] != "primary", -i["sets"], i["exercise"]))
+        for g, items in sorted(exercises.items())
+    }
+    return summary, breakdown
 
 
 def _weekly_volume(weekly, templates, units: Units, now: datetime) -> dict[str, Any]:

@@ -50,7 +50,7 @@ All entities belong to one device called **Hevy**.
 | `sensor.hevy_last_workout_summary` | last workout title | exercises, sets, best sets, volume, duration |
 | `sensor.hevy_weekly_workout_count` | workouts in the last 7 days | |
 | `sensor.hevy_current_streak` | day streak (one rest day allowed) | |
-| `sensor.hevy_muscle_group_summary` | muscle groups due | `days_since_last`, `muscles_due` |
+| `sensor.hevy_muscle_group_summary` | muscle groups due | `days_since_last`, `muscles_due`, `muscle_load` (working sets per muscle, 7 and 30 days; not stored by the recorder) |
 | `sensor.hevy_weekly_muscle_volume` | volume in the last 7 days | per muscle group, exercise breakdown |
 | `sensor.hevy_weekly_distance` | distance in the last 7 days | |
 | `sensor.hevy_next_workout` | next routine in your rotation | exercises preview |
@@ -184,6 +184,7 @@ The cards are registered automatically. Add them through **Add card** (search fo
 | **Activity** | `custom:hevy-activity-card` | streak, workout counts, worked-out-today and the full workout history |
 | **Last workout** | `custom:hevy-last-workout-card` | `sensor.hevy_last_workout_summary` (+ history and next workout) |
 | **Workout** | `custom:hevy-live-workout-card` | `sensor.hevy_active_workout` |
+| **Muscle map** | `custom:hevy-muscle-map-card` | `sensor.hevy_muscle_group_summary` |
 
 
 ### Muscle recovery
@@ -305,6 +306,24 @@ type: custom:hevy-live-workout-card
 test_mode: true         # send nothing to Hevy while you try it out
 show_previous: true     # "Last time …" under every set
 weight_step: 0          # 0 = 2.5 kg / 5 lbs
+```
+
+### Muscle map
+
+<img src="docs/cards/muscle-map.jpg" width="380" alt="Muscle map card">
+
+A male or female body, front and back, with every muscle coloured by how many working sets it got in the last 7 or 30 days: the more sets, the stronger (on a light theme also darker) the colour. A secondary muscle of an exercise counts half a set, warm-up sets don't count. Tap a muscle to see its sets and the exercises that trained it. Groups that aren't on the body, such as cardio, are listed below it.
+
+```yaml
+type: custom:hevy-muscle-map-card
+entity: sensor.hevy_muscle_group_summary
+body: male          # or female
+view: both          # front, back or both
+period: 7d          # or 30d
+target_sets: 0      # sets for the darkest colour; 0 = your most trained muscle
+show_legend: true
+show_details: true
+color: "#4ECDC4"    # optional
 ```
 
 ## Options for every card

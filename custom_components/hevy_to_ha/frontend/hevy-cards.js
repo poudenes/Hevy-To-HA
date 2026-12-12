@@ -7,9 +7,10 @@
  *   custom:hevy-activity-card
  *   custom:hevy-last-workout-card
  *   custom:hevy-live-workout-card
+ *   custom:hevy-muscle-map-card
  * Bundled with the Hevy to HA integration: https://github.com/poudenes/Hevy-To-HA
  */
-const VERSION = "2.2.0";
+const VERSION = "2.3.0";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -2028,11 +2029,335 @@ class HevyWorkoutCard extends HevyBaseCard {
   }
 }
 
+/* ========================================================= MUSCLE MAP CARD */
+
+/*
+ * The body is drawn for one half (x >= 100 in a 200 x 420 box) and mirrored.
+ * Every path uses absolute M/L/C/Q/Z commands only, so the female figure can be
+ * derived by moving each point sideways with a height-dependent width profile.
+ * Each muscle shape carries the Hevy muscle group it belongs to.
+ */
+const MM_HEAD = "M100,4 C110,4 116,12 116,25 C116,38 110,50 100,50 Z";
+const MM_FRONT = [
+  // [group, path]  (group null = body part without a muscle group)
+  [null, "M100,44 L110,44 C110,53 112,60 118,65 L100,67 Z"],
+  ["neck", "M110,40 C111,49 109,58 104,67 L101,67 C104,58 106,49 106,41 Z"],
+  ["traps", "M111,52 C115,60 127,66 141,70 C133,73 122,73 112,71 C113,65 112,58 111,52 Z"],
+  ["shoulders", "M135,73 C147,69 158,75 161,89 C163,101 160,113 156,121 C152,112 146,104 140,99 C137,91 134,83 135,73 Z"],
+  ["chest", "M101,75 C112,71 126,71 133,74 C138,84 140,94 141,102 C135,113 125,120 113,121 C107,121 103,119 101,117 Z"],
+  ["biceps", "M143,104 C151,104 157,111 159,123 C161,135 161,146 159,155 C155,156 150,154 147,149 C144,137 142,116 143,104 Z"],
+  ["triceps", "M160,113 C164,120 166,128 166,136 C167,144 165,150 162,155 C163,142 163,127 160,113 Z"],
+  ["forearms", "M148,158 C154,155 162,156 168,159 C175,171 180,192 182,211 C183,218 182,224 181,227 L172,228 C167,213 160,197 155,185 C151,177 148,167 148,158 Z"],
+  [null, "M172,231 L182,230 C186,238 188,248 187,258 C186,264 181,267 177,264 C174,258 172,250 171,242 C170,238 171,234 172,231 Z"],
+  ["abdominals", "M101,124 C107,123 113,123 117,125 C118,147 118,172 116,196 C113,204 107,210 101,214 Z"],
+  ["abdominals", "M121,126 C127,123 134,118 139,112 C140,128 138,148 135,166 C133,180 129,190 124,198 C121,190 120,176 120,160 C120,148 120,137 121,126 Z"],
+  ["abductors", "M128,201 C133,195 136,189 138,184 C141,196 142,210 140,224 C136,218 131,210 128,201 Z"],
+  ["adductors", "M101,216 C104,216 108,218 111,223 C108,240 107,258 107,276 C104,262 102,248 101,236 Z"],
+  ["quadriceps", "M114,226 C120,214 132,212 139,228 C143,250 142,280 136,304 C132,314 126,319 119,319 C114,315 111,302 110,286 C109,264 110,242 114,226 Z"],
+  [null, "M110,322 C114,326 118,327 122,327 C127,327 131,324 134,320 C135,328 134,335 132,340 C125,342 117,342 111,339 C109,334 109,328 110,322 Z"],
+  ["calves", "M129,342 C135,350 137,363 135,377 C133,387 129,395 126,399 L124,399 C125,381 127,359 129,342 Z"],
+  ["calves", "M111,342 C107,353 106,367 108,381 L112,397 C112,377 112,359 111,342 Z"],
+  [null, "M114,342 L127,342 C125,361 124,381 123,399 L114,399 C114,380 114,361 114,342 Z"],
+  [null, "M113,402 L124,402 C128,407 131,412 129,417 L111,417 C110,412 111,406 113,402 Z"],
+];
+
+const MM_BACK = [
+  [null, "M100,44 L110,44 C110,52 111,58 114,62 L100,62 Z"],
+  ["traps", "M100,50 C104,52 108,51 110,48 C111,56 116,62 124,65 C131,67 137,69 142,72 C132,78 121,87 114,99 C109,110 104,123 100,136 Z"],
+  ["shoulders", "M140,72 C151,71 159,80 161,92 C162,101 160,108 157,113 C152,104 146,96 140,90 C136,84 136,77 140,72 Z"],
+  ["upper_back", "M116,101 C122,90 132,81 142,78 C146,86 148,94 146,102 C140,109 130,114 119,120 C117,113 116,107 116,101 Z"],
+  ["lats", "M112,122 C125,115 137,109 145,106 C147,122 145,142 140,160 C134,176 126,188 117,196 C115,171 113,146 112,122 Z"],
+  ["lower_back", "M101,139 C104,133 107,127 110,122 C112,150 114,177 116,198 C112,207 106,212 101,215 Z"],
+  ["triceps", "M145,103 C153,103 160,111 163,122 C166,134 166,146 163,155 C158,157 152,155 149,150 C146,136 144,114 145,103 Z"],
+  ["forearms", "M148,158 C154,155 162,156 168,159 C175,171 180,192 182,211 C183,218 182,224 181,227 L172,228 C167,213 160,197 155,185 C151,177 148,167 148,158 Z"],
+  [null, "M172,231 L182,230 C186,238 188,248 187,258 C186,264 181,267 177,264 C174,258 172,250 171,242 C170,238 171,234 172,231 Z"],
+  ["abductors", "M119,200 C127,197 134,193 139,196 C141,204 142,212 140,220 C132,215 124,209 119,205 Z"],
+  ["glutes", "M101,216 C109,206 124,207 139,222 C143,235 141,250 134,259 C124,265 111,265 101,261 Z"],
+  ["adductors", "M101,265 C103,266 106,266 108,267 C107,283 107,297 109,309 C104,297 101,282 101,265 Z"],
+  ["hamstrings", "M111,267 C120,269 129,267 138,262 C142,280 140,301 134,318 C128,324 120,324 114,320 C110,303 109,285 111,267 Z"],
+  [null, "M112,323 C118,326 126,326 133,322 C134,328 134,333 133,337 C126,339 118,339 112,337 C111,332 111,327 112,323 Z"],
+  ["calves", "M111,340 C119,335 129,337 134,346 C138,359 136,373 130,384 C126,390 122,392 120,392 C116,392 112,388 110,382 C106,368 106,351 111,340 Z"],
+  [null, "M116,393 L124,393 L123,403 L117,403 Z"],
+  [null, "M113,404 L125,404 C127,409 127,414 125,417 L114,417 C112,413 112,408 113,404 Z"],
+];
+
+// Decorative lines (six-pack, quad and hamstring splits, calf heads): drawn over the muscles.
+const MM_LINES = {
+  front: [
+    "M102,143 C107,142 112,142 117,143", "M102,162 C107,161 112,161 117,162", "M102,181 C107,180 112,180 116,182",
+    "M127,228 C129,254 128,282 122,312",
+  ],
+  back: [
+    "M122,336 C122,352 121,370 121,390", "M124,271 C125,291 124,307 122,321",
+  ],
+};
+
+// Width profile for the female figure: [y, factor] (linear in between).
+const MM_FEMALE_PROFILE = [[0, 0.95], [50, 0.95], [70, 0.88], [110, 0.88], [150, 0.86], [180, 0.82], [205, 0.98], [228, 1.08], [270, 1.05], [320, 0.96], [420, 0.93]];
+const MM_FEMALE_CHEST = "M101,77 C112,73 125,73 133,76 C139,86 143,99 141,109 C136,119 124,124 113,122 C107,121 103,118 101,115 Z";
+const MM_HAIR = {
+  front: { back: "M116,20 C121,30 122,46 119,60 L113,58 C115,46 116,32 116,20 Z", top: "M100,3 C112,3 119,11 118,24 C114,17 108,14 100,14 Z" },
+  back: { back: "", top: "M100,3 C113,3 119,13 118,28 C117,40 113,50 107,56 L100,57 Z" },
+};
+
+const mmFactor = (y) => {
+  const p = MM_FEMALE_PROFILE;
+  for (let i = 1; i < p.length; i++) {
+    if (y <= p[i][0]) {
+      const [y0, f0] = p[i - 1], [y1, f1] = p[i];
+      return f0 + (f1 - f0) * ((y - y0) / (y1 - y0));
+    }
+  }
+  return p[p.length - 1][1];
+};
+
+/** Move every point of an absolute path sideways (female figure). */
+const mmWarp = (d) => {
+  const nums = d.match(/-?\d+(\.\d+)?/g) || [];
+  const cmds = d.match(/[A-Za-z][^A-Za-z]*/g) || [];
+  let k = 0;
+  return cmds.map((seg) => {
+    const c = seg[0];
+    const n = (seg.match(/-?\d+(\.\d+)?/g) || []).length;
+    const pts = [];
+    for (let j = 0; j < n; j += 2) {
+      const x = parseFloat(nums[k + j]), y = parseFloat(nums[k + j + 1]);
+      pts.push(`${(100 + (x - 100) * mmFactor(y)).toFixed(1)},${y}`);
+    }
+    k += n;
+    return c + pts.join(" ");
+  }).join(" ");
+};
+
+const MM_GROUPS_ON_MAP = new Set([...MM_FRONT, ...MM_BACK].map(([g]) => g).filter(Boolean));
+
+class HevyMuscleMapCard extends HevyBaseCard {
+  static get defaults() {
+    return {
+      entity: "sensor.hevy_muscle_group_summary",
+      title: "Muscle map",
+      body: "male",
+      view: "both",
+      period: "7d",
+      target_sets: 0,
+      color: "",
+      show_header: true,
+      show_legend: true,
+      show_details: true,
+    };
+  }
+
+  static getStubConfig() { return { entity: "sensor.hevy_muscle_group_summary" }; }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        { name: "entity", required: true, selector: { entity: { domain: "sensor" } } },
+        { name: "title", selector: { text: {} } },
+        { type: "grid", name: "", schema: [
+          { name: "body", selector: { select: { mode: "dropdown", options: [
+            { value: "male", label: "Male" }, { value: "female", label: "Female" },
+          ] } } },
+          { name: "view", selector: { select: { mode: "dropdown", options: [
+            { value: "both", label: "Front and back" }, { value: "front", label: "Front" }, { value: "back", label: "Back" },
+          ] } } },
+          { name: "period", selector: { select: { mode: "dropdown", options: [
+            { value: "7d", label: "Last 7 days" }, { value: "30d", label: "Last 30 days" },
+          ] } } },
+          { name: "target_sets", selector: { number: { min: 0, max: 100, mode: "box" } } },
+        ] },
+        { type: "grid", name: "", schema: [
+          { name: "show_header", selector: { boolean: {} } },
+          { name: "show_legend", selector: { boolean: {} } },
+          { name: "show_details", selector: { boolean: {} } },
+        ] },
+        { name: "color", selector: { text: {} } },
+      ],
+      computeLabel: (s) => ({
+        entity: "Muscle group summary sensor", title: "Title", body: "Body", view: "View", period: "Period",
+        target_sets: "Sets for the darkest colour (0 = most trained muscle)",
+        show_header: "Show header", show_legend: "Show legend", show_details: "Show details",
+        color: "Colour (CSS, optional)",
+      })[s.name],
+    };
+  }
+
+  _signature() {
+    const s = this._hass.states[this._config.entity];
+    return s ? s.last_updated + JSON.stringify(s.attributes.muscle_load || null) + (this._selected || "") + !!this._hass.themes?.darkMode : "missing";
+  }
+
+  _data() {
+    const st = this._hass.states[this._config.entity];
+    if (!st) return null;
+    const period = this._config.period === "30d" ? "30d" : "7d";
+    const load = (st.attributes.muscle_load || {})[period] || null;
+    const exercises = (st.attributes.muscle_load_exercises || {})[period] || {};
+    return { st, period, load, exercises };
+  }
+
+  _level(sets, max) {
+    if (!sets) return 0;
+    const target = Number(this._config.target_sets) > 0 ? Number(this._config.target_sets) : max;
+    return Math.max(0.12, Math.min(1, sets / (target || 1)));
+  }
+
+  /** Colour for a training level 0..1: a light tint for a few sets, a deep shade for the most. */
+  _fill(level) {
+    if (!level) return "var(--mm-idle)";
+    const strength = Math.round(18 + level * 82);
+    // On a light theme the most-trained muscles also get darker; on a dark theme full colour already stands out most.
+    const deep = this._hass?.themes?.darkMode ? 0 : Math.round(Math.max(0, level - 0.5) * 2 * 30);
+    return `color-mix(in srgb, color-mix(in srgb, var(--mm-color) ${100 - deep}%, black) ${strength}%, var(--mm-idle))`;
+  }
+
+  _figure(side, sets, max) {
+    const female = this._config.body === "female";
+    let shapes = side === "front" ? MM_FRONT : MM_BACK;
+    if (female && side === "front") shapes = shapes.map(([g, d]) => [g, g === "chest" ? MM_FEMALE_CHEST : d]);
+    const tf = (d) => (female ? mmWarp(d) : d);
+    const sel = this._selected;
+    const half = shapes.map(([g, d]) => {
+      const path = tf(d);
+      if (!g) return `<path class="base" d="${path}"/>`;
+      const v = sets[g] || 0;
+      return `<path class="m${sel === g ? " sel" : ""}${v ? " on" : ""}" data-g="${g}" d="${path}" style="fill:${this._fill(this._level(v, max))}"><title>${esc(titleCase(g))}: ${this._num(v, 1)} sets</title></path>`;
+    }).join("");
+    const lines = (MM_LINES[side] || []).map((d) => `<path class="ln" d="${tf(d)}"/>`).join("");
+    const hair = female ? MM_HAIR[side] : null;
+    const hairBack = hair?.back ? `<path class="hair" d="${tf(hair.back)}"/>` : "";
+    const hairTop = hair ? `<path class="hair" d="${tf(hair.top)}"/>` : "";
+    const headFill = `<path class="base head" d="${tf(MM_HEAD)}"/>`;
+    const halfSvg = `${hairBack}${headFill}${hairTop}${half}${lines}`;
+    return `
+      <figure class="fig">
+        <svg viewBox="0 0 200 420" role="img" aria-label="${side === "front" ? "Front" : "Back"} view">
+          <g>${halfSvg}</g>
+          <g transform="matrix(-1 0 0 1 200 0)">${halfSvg}</g>
+        </svg>
+        <figcaption>${side === "front" ? "Front" : "Back"}</figcaption>
+      </figure>`;
+  }
+
+  _body() {
+    const c = this._config;
+    const d = this._data();
+    if (!d) return this._header("mdi:human", c.title) + this._missing(c.entity);
+    const periodLabel = d.period === "30d" ? "Last 30 days" : "Last 7 days";
+    if (!d.load) {
+      return this._header("mdi:human", c.title, periodLabel) +
+        `<div class="empty"><ha-icon icon="mdi:update"></ha-icon>Update the Hevy to HA integration to show the muscle map</div>`;
+    }
+    const sets = d.load.sets || {};
+    const mapped = Object.entries(sets).filter(([g]) => MM_GROUPS_ON_MAP.has(g));
+    const max = Math.max(0, ...mapped.map(([, v]) => v));
+    const views = c.view === "front" ? ["front"] : c.view === "back" ? ["back"] : ["front", "back"];
+    const subtitle = `${periodLabel} · ${this._num(d.load.total_sets)} sets · ${this._num(d.load.workouts)} workouts`;
+    const badge = `${mapped.length} muscles`;
+
+    const legendMax = Number(c.target_sets) > 0 ? Number(c.target_sets) : max;
+    const legend = c.show_legend !== false ? `
+      <div class="legend">
+        <span>0</span><span class="grad" style="background:linear-gradient(90deg, ${this._fill(0.12)}, ${this._fill(0.55)}, ${this._fill(1)})"></span><span>${this._num(legendMax, 1)}${Number(c.target_sets) > 0 ? "+" : ""} sets</span>
+      </div>` : "";
+
+    const other = Object.entries(sets).filter(([g]) => !MM_GROUPS_ON_MAP.has(g));
+    const otherHtml = other.length ? `<div class="other">${other.map(([g, v]) =>
+      `<span class="chip">${esc(titleCase(g))} <b>${this._num(v, 1)}</b></span>`).join("")}</div>` : "";
+
+    return `
+      ${this._header("mdi:human", c.title, subtitle, badge)}
+      <div class="figs n${views.length}">${views.map((v) => this._figure(v, sets, max)).join("")}</div>
+      ${legend}
+      ${c.show_details !== false ? this._details(d, sets, mapped) : ""}
+      ${otherHtml}`;
+  }
+
+  _details(d, sets, mapped) {
+    const g = this._selected;
+    if (!g) {
+      const top = mapped.slice(0, 5);
+      if (!top.length) return `<div class="hint">No training in this period</div>`;
+      return `<div class="top">${top.map(([m, v], i) => `
+        <button class="chip rise" data-pick="${esc(m)}" style="--i:${i}">${esc(titleCase(m))} <b>${this._num(v, 1)}</b></button>`).join("")}
+        <span class="hint">Tap a muscle for details</span></div>`;
+    }
+    const list = d.exercises[g] || [];
+    return `
+      <div class="detail rise">
+        <div class="detail-h">
+          <span class="dot" style="--c:var(--mm-color)"></span>
+          <b>${esc(titleCase(g))}</b>
+          <span class="detail-v">${this._num(sets[g] || 0, 1)} sets</span>
+          <button class="x" data-pick="" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button>
+        </div>
+        ${list.length ? list.map((e) => `
+          <div class="ex"><span>${esc(e.exercise)}${e.role === "secondary" ? ` <em>secondary</em>` : ""}</span><span>${this._num(e.sets)} sets</span></div>`).join("")
+          : `<div class="hint">Not trained in this period</div>`}
+      </div>`;
+  }
+
+  _pick(g) {
+    this._selected = g && g !== this._selected ? g : null;
+    this._sig = null;
+    this._update(true);
+  }
+
+  _bind() {
+    const root = this.shadowRoot;
+    root.querySelectorAll("path.m").forEach((p) => p.addEventListener("click", () => this._pick(p.dataset.g)));
+    root.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => this._pick(b.dataset.pick)));
+    root.querySelector(".head-icon")?.addEventListener("click", () => fireMoreInfo(this, this._config.entity));
+  }
+
+  _draw() {
+    super._draw();
+    const color = this._config.color;
+    if (color) this.style.setProperty("--mm-color", color);
+    else this.style.removeProperty("--mm-color");
+  }
+
+  static get css() {
+    return `
+      :host { --mm-color: var(--hc-accent); --mm-idle: color-mix(in srgb, var(--hc-text) 11%, transparent); --mm-gap: var(--ha-card-background, var(--card-background-color, #1c1f23)); }
+      .figs { display: grid; gap: 8px; justify-items: center; }
+      .figs.n2 { grid-template-columns: 1fr 1fr; }
+      .fig { margin: 0; width: 100%; max-width: 230px; text-align: center; }
+      .fig svg { width: 100%; height: auto; display: block; overflow: visible; }
+      .fig figcaption { font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--hc-muted); margin-top: 4px; }
+      .base { fill: color-mix(in srgb, var(--hc-text) 7%, transparent); }
+      .hair { fill: color-mix(in srgb, var(--hc-text) 16%, transparent); }
+      .m { stroke: var(--mm-gap); stroke-width: 1.2; stroke-linejoin: round; cursor: pointer; transition: fill .4s ease, opacity .2s; }
+      .m:hover { opacity: .8; }
+      .m.sel { stroke: var(--hc-text); stroke-width: 1.6; }
+      .ln { fill: none; stroke: var(--mm-gap); stroke-width: 1.1; stroke-linecap: round; opacity: .7; pointer-events: none; }
+      .legend { display: flex; align-items: center; gap: 8px; margin: 14px auto 0; max-width: 320px; font-size: 11px; color: var(--hc-muted); font-variant-numeric: tabular-nums; }
+      .legend .grad { flex: 1; height: 8px; border-radius: 999px; }
+      .top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 16px; }
+      .top .chip b, .other .chip b { font-weight: 700; color: var(--mm-color); }
+      .hint { font-size: 12px; color: var(--hc-muted); }
+      .top .hint { margin-left: 4px; }
+      .detail { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: var(--hc-surface); box-shadow: inset 0 0 0 1px var(--hc-line); }
+      .detail-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+      .detail-h b { font-size: 14px; }
+      .detail-v { color: var(--mm-color); font-weight: 650; font-size: 13px; }
+      .detail-h .x { margin-left: auto; color: var(--hc-muted); --mdc-icon-size: 18px; display: grid; }
+      .ex { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 13px; border-top: 1px solid var(--hc-line); }
+      .ex span:last-child { color: var(--hc-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .ex em { font-style: normal; font-size: 11px; color: var(--hc-muted); margin-left: 4px; }
+      .other { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+      .other .chip { font-weight: 500; color: var(--hc-muted); }
+      .head-icon { cursor: pointer; }
+    `;
+  }
+}
+
 /* --------------------------------------------------------------- register */
 
 const CARDS = [
   ["hevy-muscle-recovery-card", HevyMuscleRecoveryCard, "Hevy Muscle Recovery", "Recovery status per muscle group with a readiness ring and 'train next' suggestions."],
   ["hevy-weekly-volume-card", HevyWeeklyVolumeCard, "Hevy Weekly Volume", "Weekly training volume per muscle group, with expandable exercise breakdown."],
+  ["hevy-muscle-map-card", HevyMuscleMapCard, "Hevy Muscle Map", "Front and back body map that colours each muscle darker the more sets it got."],
   ["hevy-personal-records-card", HevyPersonalRecordsCard, "Hevy Personal Records", "All personal records grouped by muscle, with estimated 1RM and filter chips."],
   ["hevy-activity-card", HevyActivityCard, "Hevy Activity", "Streak, weekly goal, this week's sessions and a training heatmap."],
   ["hevy-live-workout-card", HevyWorkoutCard, "Hevy Live Workout", "Train from your Hevy routines: log sets, reps and RPE with a rest timer, then send the workout to Hevy."],

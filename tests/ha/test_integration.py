@@ -87,6 +87,8 @@ async def test_setup_creates_entities_with_full_history(hass: HomeAssistant, moc
     assert bench.attributes["personal_record_weight"] == 84.0
     assert bench.attributes["muscle_group"] == "chest"
     assert hass.states.get("sensor.hevy_muscle_group_summary").attributes["days_since_last"]
+    load = hass.states.get("sensor.hevy_muscle_group_summary").attributes["muscle_load"]
+    assert set(load) == {"7d", "30d"} and load["30d"]["sets"]["chest"] > 0
     assert "muscle_groups" in hass.states.get("sensor.hevy_weekly_muscle_volume").attributes
     assert hass.states.get("sensor.hevy_next_workout").state == "Legs"
     assert hass.states.get("sensor.hevy_body_weight").state == "80.4"

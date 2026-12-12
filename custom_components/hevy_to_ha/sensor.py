@@ -97,6 +97,7 @@ SENSORS: tuple[HevySensorDescription, ...] = (
         icon="mdi:arm-flex",
         value=lambda d: ", ".join((d.get("muscle_groups") or {}).get("last_workout_primary_groups") or []) or "No data",
         attrs=lambda d: d.get("muscle_groups") or {},
+        unrecorded=frozenset({"muscle_load", "muscle_load_exercises"}),
     ),
     HevySensorDescription(
         key="weekly_muscle_volume",

@@ -111,6 +111,25 @@ def test_muscle_groups_and_weekly_volume(data):
     assert out["weekly_distance"]["total_distance"] == 3.0
 
 
+def test_muscle_load(data):
+    store, templates, routines = data
+    mg = run(store, templates, routines)["muscle_groups"]
+    week = mg["muscle_load"]["7d"]
+    # Push 2 days ago (bench 2 + row 2 working sets) and Legs 5 days ago (squat 2 + run 1); warm-ups skipped.
+    assert week["workouts"] == 2
+    assert week["total_sets"] == 7
+    assert week["sets"] == {
+        "chest": 2.0, "quadriceps": 2.0, "upper_back": 2.0, "biceps": 1.0, "cardio": 1.0,
+        "glutes": 1.0, "hamstrings": 1.0, "shoulders": 1.0, "triceps": 1.0,
+    }
+    assert list(week["sets"])[:3] == ["chest", "quadriceps", "upper_back"]  # most trained first
+    assert mg["muscle_load_exercises"]["7d"]["triceps"] == [{"exercise": "Bench Press (Barbell)", "sets": 2, "role": "secondary"}]
+    month = mg["muscle_load"]["30d"]
+    assert month["workouts"] == 10
+    assert month["sets"]["chest"] == 10.0  # 5 push sessions x 2 working sets
+    assert month["sets"]["triceps"] == 5.0
+
+
 def test_next_workout_rotation(data):
     store, templates, routines = data
     nxt = run(store, templates, routines)["next_workout"]

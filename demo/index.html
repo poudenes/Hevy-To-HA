@@ -17,8 +17,9 @@
 </head>
 <body>
 <div class="bar">
-  <button onclick="document.body.classList.toggle('light')">Toggle light/dark</button>
+  <button onclick="toggleTheme()">Toggle light/dark</button>
   <button onclick="setLayout()">Toggle recovery layout</button>
+  <button onclick="setPeriod()">Toggle muscle map period</button>
 </div>
 <div class="grid">
   <hevy-muscle-recovery-card id="rec"></hevy-muscle-recovery-card>
@@ -27,6 +28,8 @@
   <hevy-activity-card id="act"></hevy-activity-card>
   <hevy-last-workout-card id="last"></hevy-last-workout-card>
   <hevy-live-workout-card id="wk"></hevy-live-workout-card>
+  <hevy-muscle-map-card id="map"></hevy-muscle-map-card>
+  <hevy-muscle-map-card id="mapf"></hevy-muscle-map-card>
 </div>
 <script>
   // Minimal ha-icon stub using MDI paths for the demo only.
@@ -51,6 +54,7 @@
     "mdi:flask-outline": "M5,19A1,1 0 0,0 6,20H18A1,1 0 0,0 19,19C19,18.79 18.93,18.59 18.82,18.43L13,8.35V4H11V8.35L5.18,18.43C5.07,18.59 5,18.79 5,19M6,22A3,3 0 0,1 3,19C3,18.4 3.18,17.84 3.5,17.37L9,7.81V6A1,1 0 0,1 8,5V4A2,2 0 0,1 10,2H14A2,2 0 0,1 16,4V5A1,1 0 0,1 15,6V7.81L20.5,17.37C20.82,17.84 21,18.4 21,19A3,3 0 0,1 18,22H6Z",
   };
   P["mdi:weight-lifter"] = P["mdi:dumbbell"];
+  P["mdi:human"] = "M12,2A2,2 0 0,1 14,4A2,2 0 0,1 12,6A2,2 0 0,1 10,4A2,2 0 0,1 12,2M10.5,7H13.5A2,2 0 0,1 15.5,9V14.5H14V22H10V14.5H8.5V9A2,2 0 0,1 10.5,7Z";
   P["mdi:refresh"] = "M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z";
   customElements.define("ha-icon", class extends HTMLElement {
     connectedCallback() {
@@ -78,7 +82,19 @@
       friendly_name: "Hevy Muscle group summary", last_workout_date: iso(2),
       last_workout_primary_groups: ["chest", "shoulders", "lats", "biceps", "triceps"],
       days_since_last: { abductors: 3, biceps: 2, calves: 3, chest: 2, forearms: 2, glutes: 3, hamstrings: 3, lats: 2, lower_back: 3, quadriceps: 3, shoulders: 2, traps: 6, triceps: 1, upper_back: 0, abdominals: 4 },
-      muscles_due: ["abductors", "calves", "glutes", "hamstrings", "lower_back", "quadriceps", "traps", "abdominals"] } }],
+      muscles_due: ["abductors", "calves", "glutes", "hamstrings", "lower_back", "quadriceps", "traps", "abdominals"],
+      muscle_load: {
+        "7d": { total_sets: 78, workouts: 4, sets: { chest: 18, lats: 12, shoulders: 12, triceps: 12, quadriceps: 12, hamstrings: 9,
+          glutes: 9, biceps: 8, upper_back: 6, calves: 6, abductors: 6, lower_back: 6, forearms: 3, abdominals: 2, cardio: 2 } },
+        "30d": { total_sets: 296, workouts: 15, sets: { chest: 66, lats: 46, shoulders: 48, triceps: 44, quadriceps: 48, hamstrings: 34,
+          glutes: 38, biceps: 30, upper_back: 24, calves: 24, abductors: 24, adductors: 6, lower_back: 22, forearms: 12, abdominals: 10, traps: 6, cardio: 8 } } },
+      muscle_load_exercises: {
+        "7d": {
+          chest: [{ exercise: "Chest Press (Machine)", sets: 6, role: "primary" }, { exercise: "Incline Bench Press (Dumbbell)", sets: 6, role: "primary" }, { exercise: "Butterfly (Pec Deck)", sets: 6, role: "primary" }],
+          triceps: [{ exercise: "Triceps Rope Pushdown", sets: 6, role: "primary" }, { exercise: "Chest Press (Machine)", sets: 6, role: "secondary" }, { exercise: "Incline Bench Press (Dumbbell)", sets: 6, role: "secondary" }],
+          lats: [{ exercise: "Lat Pulldown (Cable)", sets: 6, role: "primary" }, { exercise: "Seated Row (Cable)", sets: 6, role: "primary" }],
+        },
+        "30d": {} } } }],
     ["sensor.hevy_weekly_muscle_volume", { state: "47929.0", last_updated: "x", attributes: {
       friendly_name: "Hevy Weekly muscle volume", period_start: iso(7), period_end: iso(0), total_sets: 78, total_workouts: 4,
       muscle_groups: { abductors: 7560.0, biceps: 1940.5, calves: 6840.0, chest: 8265.5, glutes: 3600.0, hamstrings: 5580.0, lats: 4760.0, lower_back: 5400.0, quadriceps: 1152.0, shoulders: 648.0, triceps: 2183.0 },
@@ -145,9 +161,20 @@
       rotation_position: 5, rotation_total: 5 } },
   });
   const LANG = new URLSearchParams(location.search).get("lang") || "nl";
-  const hass = { states, locale: { language: LANG }, language: LANG };
+  let hass = { states, locale: { language: LANG }, language: LANG, themes: { darkMode: true } };
+  function toggleTheme() {
+    const light = document.body.classList.toggle("light");
+    hass = { ...hass, themes: { darkMode: !light } };
+    for (const id of Object.keys(cards)) document.getElementById(id).hass = hass;
+  }
   const cards = { rec: {}, vol: {}, prs: {}, act: {}, last: {} };
+  cards.map = {}; cards.mapf = { body: "female", title: "Muscle map (female)" };
   for (const [id, cfg] of Object.entries(cards)) { const el = document.getElementById(id); el.setConfig(cfg); el.hass = hass; }
+  let mapPeriod = "7d";
+  function setPeriod() {
+    mapPeriod = mapPeriod === "7d" ? "30d" : "7d";
+    for (const id of ["map", "mapf"]) { const el = document.getElementById(id); el.setConfig({ ...cards[id], period: mapPeriod }); }
+  }
   window.setLayout = () => { const el = document.getElementById("rec"); cards.rec.layout = cards.rec.layout === "grid" ? "list" : "grid"; el.setConfig(cards.rec); };
 
   // ---- Workout card: a tiny in-browser imitation of the integration's session services.
